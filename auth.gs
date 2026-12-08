@@ -540,7 +540,12 @@ function refreshPersonalMicrosoftAccessToken_() {
     const oldRefreshToken = String(
       properties.getProperty(MS_PERSONAL_REFRESH_TOKEN_KEY_) || ''
     );
+    // A refresh attempt invalidates the locally cached access token, including
+    // after a rejected provider request. Keep the refresh token for retry.
+    properties.deleteProperty(MS_PERSONAL_ACCESS_TOKEN_KEY_);
+    properties.deleteProperty(MS_PERSONAL_ACCESS_EXPIRES_AT_KEY_);
     if (!oldRefreshToken) {
+      clearPersonalMicrosoftTokens_();
       throw new Error('MICROSOFT_PERSONAL_REAUTH_REQUIRED');
     }
     const result = microsoftOAuthPost_(MS_PERSONAL_AUTHORITY_ + '/token', {
@@ -568,7 +573,8 @@ function getPersonalMicrosoftAccessToken_() {
   const properties = PropertiesService.getUserProperties();
   const accessToken = String(properties.getProperty(MS_PERSONAL_ACCESS_TOKEN_KEY_) || '');
   const expiresAt = Number(properties.getProperty(MS_PERSONAL_ACCESS_EXPIRES_AT_KEY_) || 0);
-  if (accessToken && expiresAt > Date.now() + MS_PERSONAL_REFRESH_MARGIN_MS_) {
+  const refreshToken = String(properties.getProperty(MS_PERSONAL_REFRESH_TOKEN_KEY_) || '');
+  if (refreshToken && accessToken && Number.isFinite(expiresAt) && expiresAt > Date.now() + MS_PERSONAL_REFRESH_MARGIN_MS_) {
     return accessToken;
   }
   return refreshPersonalMicrosoftAccessToken_();
