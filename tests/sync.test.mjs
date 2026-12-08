@@ -1039,14 +1039,17 @@ test('forgetting Personal authorization preserves Advanced credentials and never
     },
     userValues: {
       MS_PERSONAL_REFRESH_TOKEN: 'private-refresh', MS_PERSONAL_ACCESS_TOKEN: 'private-access',
-      MS_PERSONAL_ACCESS_EXPIRES_AT: '9999999999999', MS_PERSONAL_GRANTED_SCOPE: 'private-scope'
+      MS_PERSONAL_ACCESS_EXPIRES_AT: '9999999999999', MS_PERSONAL_GRANTED_SCOPE: 'private-scope',
+      MS_PERSONAL_DEVICE_SESSION_V1: 'pending-device-session', MS_PERSONAL_MODE_SWITCH_PENDING_V1: 'pending-approval'
     }
   });
   context.console = { log: () => {} };
   const result = context.forgetPersonalMicrosoftAuthorization();
-  assert.deepEqual(JSON.parse(JSON.stringify(result)), { status: 'cleared' });
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { status: 'cleared', messageCode: 'LOCAL_CLEAR_ONLY_REVOKE_PROVIDER_GRANT' });
   assert.equal(JSON.stringify(result).includes('private-'), false);
   assert.equal(userStore.values.MS_PERSONAL_REFRESH_TOKEN, undefined);
+  assert.equal(userStore.values.MS_PERSONAL_DEVICE_SESSION_V1, undefined);
+  assert.equal(userStore.values.MS_PERSONAL_MODE_SWITCH_PENDING_V1, undefined);
   assert.equal(scriptStore.values.MS_CLIENT_ID, 'advanced-client');
   assert.equal(scriptStore.values.MS_CLIENT_SECRET, 'advanced-secret');
   assert.equal(scriptStore.values.MS_TENANT_ID, 'advanced-tenant');

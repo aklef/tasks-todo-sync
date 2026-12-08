@@ -493,9 +493,17 @@ function cancelPersonalMicrosoftAuthorization() {
 
 function forgetPersonalMicrosoftAuthorization() {
   initializeExecutionBudget_();
-  clearPersonalMicrosoftTokens_();
-  console.log('[Auth] Personal Microsoft authorization cleared; Advanced Entra properties were preserved.');
-  return { status: 'cleared' };
+  const lock = LockService.getUserLock();
+  lock.waitLock(5000);
+  try {
+    clearPersonalMicrosoftTokens_();
+    PropertiesService.getUserProperties().deleteProperty(MS_PERSONAL_DEVICE_SESSION_KEY_);
+    clearPersonalMicrosoftModeSwitchApproval_();
+  } finally {
+    lock.releaseLock();
+  }
+  console.log('[Auth] Personal Microsoft authorization cleared locally. Revoke the Microsoft app grant separately.');
+  return { status: 'cleared', messageCode: 'LOCAL_CLEAR_ONLY_REVOKE_PROVIDER_GRANT' };
 }
 
 function setupWizardBeginPersonalAuthorization() {

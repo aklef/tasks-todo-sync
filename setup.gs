@@ -71,6 +71,7 @@ function setupWizardPersonalAuthView_(result) {
   if (source.verified === true) view.verified = true;
   const allowedMessageCodes = {
     CANCEL_ONLY_STOPS_LOCAL_POLLING: true,
+    LOCAL_CLEAR_ONLY_REVOKE_PROVIDER_GRANT: true,
     MICROSOFT_PERSONAL_VERIFY_RETRY: true,
     MICROSOFT_PERSONAL_VERIFY_UNAUTHORIZED: true,
     MICROSOFT_PERSONAL_VERIFY_FORBIDDEN: true,
