@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
 import test from 'node:test';
-import { createNodeRuntime, main } from '../lib/cli.mjs';
+import { createNodeRuntime, main, parseArgs, withCalendarAccess, calendarAccessFromManifest } from '../lib/cli.mjs';
 import { WEB_APP_DEFAULT_TIMEOUT_MS } from '../lib/web-app-client.mjs';
 import { GAS_SOURCE_FILES } from '../lib/gas-files.mjs';
 
@@ -123,7 +123,16 @@ function createFakeRuntime({ cwd = resolve('cli-test-workspace'), files = {}, on
     runClasp: async (args, options) => {
       calls.push({ args, options });
       const commandArgs = args[0] === '--project' ? args.slice(2) : args;
-      if (onClasp) return onClasp({ args: commandArgs, scopedArgs: args, options, fileMap, normal });
+      if (onClasp) {
+        const response = await onClasp({ args: commandArgs, scopedArgs: args, options, fileMap, normal });
+        // A successful remote backup pull normally includes the manifest.
+        // Existing tests focused on the file gate may omit it in their mock.
+        const manifestPath = normal(join(options.cwd, 'appsscript.json'));
+        if (commandArgs[0] === 'pull' && response?.code === 0 && options.cwd.includes('.tasks-todo-sync-backups') && !fileMap.has(manifestPath)) {
+          fileMap.set(manifestPath, PACKAGED_MANIFEST);
+        }
+        return response;
+      }
       if (commandArgs[0] === 'show-authorized-user') return { code: 0, stdout: '{"loggedIn":true}' };
       return { code: 0 };
     },
@@ -931,4 +940,50 @@ test('the web-app client budget outlives the 315-second engine round', () => {
   // The engine round budgets ~315s; a client that gives up at 180s reports a
   // timeout for work the server is still allowed to finish.
   assert.equal(WEB_APP_DEFAULT_TIMEOUT_MS, 330000);
+});
+
+test('Calendar profiles change only Calendar permissions and service', () => {
+  const original = JSON.parse(PACKAGED_MANIFEST);
+  for (const mode of ['none', 'restricted', 'full']) {
+    const text = withCalendarAccess(PACKAGED_MANIFEST, mode);
+    const manifest = JSON.parse(text);
+    assert.equal(calendarAccessFromManifest(text), mode);
+    assert.deepEqual(manifest.webapp, original.webapp);
+    assert.deepEqual(manifest.oauthScopes.filter(x => !x.startsWith('https://www.googleapis.com/auth/calendar')), original.oauthScopes.filter(x => !x.startsWith('https://www.googleapis.com/auth/calendar')));
+    assert.equal(manifest.dependencies.enabledAdvancedServices.some(x => x.serviceId === 'calendar'), mode !== 'none');
+  }
+  assert.throws(() => withCalendarAccess(PACKAGED_MANIFEST, 'anything'), /--calendar-access/);
+  assert.throws(() => calendarAccessFromManifest('{}'), /explicit OAuth scopes/);
+  assert.equal(parseArgs(['init', '--calendar-access=none']).calendarAccess, 'none');
+  assert.throws(() => parseArgs(['init', '--calendar-access=invalid']), /--calendar-access/);
+});
+
+test('init writes selected Calendar profile and resume preserves it', async () => {
+  const fake = createFakeRuntime({onClasp: async ({args, options, fileMap, normal}) => {
+    if (args[0] === 'show-authorized-user') return {code: 0, stdout: '{"loggedIn":true}'};
+    if (args[0] === 'create') fileMap.set(normal(join(options.cwd,'.clasp.json')), JSON.stringify({scriptId:'test-id', rootDir:'.'}));
+    return {code: 0};
+  }});
+  assert.equal(await main(['init','--yes','--calendar-access','none'],fake.runtime),0);
+  const path = join(fake.runtime.cwd,'tasks-todo-sync-app','appsscript.json');
+  assert.equal(calendarAccessFromManifest(fake.fileMap.get(path)),'none');
+  assert.equal(await main(['init','--yes'],fake.runtime),0);
+  assert.equal(calendarAccessFromManifest(fake.fileMap.get(path)),'none');
+});
+
+test('update preserves remote disabled profile and only broadens access by explicit choice', async () => {
+  const cwd = resolve('calendar-profile-update');
+  const target = join(cwd,'app');
+  const fake = createFakeRuntime({cwd,files:{[join(target,'.clasp.json')]:JSON.stringify({scriptId:'s',rootDir:'.'})},onClasp:async({args,options,fileMap,normal})=>{
+    if(args[0]==='show-authorized-user')return {code:0,stdout:'{"loggedIn":true}'};
+    if(args[0]==='pull'){fileMap.set(normal(join(options.cwd,'appsscript.json')),withCalendarAccess(PACKAGED_MANIFEST,'none'));return {code:0,stdout:'[]'};}
+    if(args[0]==='list-deployments')return {code:0,stdout:'[]'};
+    if(args[0]==='create-version')return {code:0,stdout:'{"versionNumber":7}'};
+    if(args[0]==='create-deployment')return {code:0,stdout:'{"deploymentId":"d","versionNumber":7}'};
+    return {code:0};
+  }});
+  assert.equal(await main(['update','--json','--target','app'],fake.runtime),0);
+  assert.equal(calendarAccessFromManifest(fake.fileMap.get(join(target,'appsscript.json'))),'none');
+  assert.equal(await main(['update','--json','--target','app','--calendar-access','full'],fake.runtime),0);
+  assert.equal(calendarAccessFromManifest(fake.fileMap.get(join(target,'appsscript.json'))),'full');
 });
