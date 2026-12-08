@@ -176,7 +176,7 @@ test('providerCallTelemetry_ reflects the real retry path through fetchJsonWithR
     }
   });
   c.beginSyncObservability_(Date.now());
-  c.fetchJsonWithRetry_('https://example.invalid/x', { method: 'get' }, 'google');
+  c.fetchJsonWithRetry_('https://tasks.googleapis.com/tasks/v1/users/@me/lists', { method: 'get' }, 'google');
   const tel = c.providerCallTelemetry_();
   assert.equal(tel.providerRequests, 2, 'one UrlFetch per attempt');
   assert.equal(tel.providerRetries, 1, 'exactly one retry after the 500');

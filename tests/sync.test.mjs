@@ -349,7 +349,7 @@ test('Microsoft 401 refreshes exactly once before retrying POST PATCH and DELETE
     };
     context.microsoftAuth_ = () => service;
     context.sendReauthorizationAlert_ = () => { throw new Error('should not alert'); };
-    assert.deepEqual(JSON.parse(JSON.stringify(context.graphFetch_('https://example.invalid/resource', { method }))), { ok: true });
+    assert.deepEqual(JSON.parse(JSON.stringify(context.graphFetch_('https://graph.microsoft.com/v1.0/me/todo/lists/test-list/tasks/test-task', { method }))), { ok: true });
     assert.equal(refreshes, 1, method);
     assert.equal(resets, 0, method);
     assert.equal(fetches.length, 2, method);
@@ -368,7 +368,7 @@ test('second Microsoft 401 resets and alerts after one forced refresh without ex
     hasAccess: () => true, getAccessToken: () => 'token', refresh: () => { refreshes += 1; }, reset: () => { resets += 1; }
   });
   context.sendReauthorizationAlert_ = () => { alerts += 1; };
-  assert.throws(() => context.graphFetch_('https://example.invalid/private', { method: 'post' }), /HTTP 401/);
+  assert.throws(() => context.graphFetch_('https://graph.microsoft.com/v1.0/me/todo/lists/private-list/tasks/private-task', { method: 'post' }), /HTTP 401/);
   assert.equal(refreshes, 1);
   assert.equal(resets, 1);
   assert.equal(alerts, 1);
@@ -1772,7 +1772,7 @@ test('oversized decoded state is rejected before any gzip generation write', () 
 test('sync summaries expose only bounded success, failure, and time-budget metrics', () => {
   function run(outcome) {
     const logs = [];
-    const privateUrl = 'https://example.invalid/private-list/private-task';
+    const privateUrl = 'https://graph.microsoft.com/v1.0/me/todo/lists/private-list/tasks/private-task';
     const { context } = loadContext({
       urlFetchApp: { fetch: () => httpResponse(200, JSON.stringify({ providerPayload: 'private-response-body' })) }
     });
@@ -2570,7 +2570,7 @@ test('Graph 429 retry honors Retry-After and returns success without a real wait
     getAccessToken: () => 'test-token'
   });
 
-  const result = context.graphFetch_('https://example.invalid/graph', { method: 'get' });
+  const result = context.graphFetch_('https://graph.microsoft.com/v1.0/me/todo/lists', { method: 'get' });
 
   assert.deepEqual(JSON.parse(JSON.stringify(result)), { id: 'created-task' });
   assert.equal(fetches.length, 2);
@@ -2720,7 +2720,7 @@ test('Graph exhausted 429 retries throw after HTTP_MAX_RETRIES plus one attempts
   const maxRetries = vm.runInContext('HTTP_MAX_RETRIES', context);
 
   assert.throws(() => {
-    context.graphFetch_('https://example.invalid/graph', { method: 'get' });
+    context.graphFetch_('https://graph.microsoft.com/v1.0/me/todo/lists', { method: 'get' });
   }, /HTTP 429: retry budget exhausted/);
   assert.equal(fetches, maxRetries + 1);
   assert.equal(sleeps.length, maxRetries);
@@ -2746,7 +2746,7 @@ test('UrlFetchApp transient error (e.g. Bandwidth quota exceeded) retries and th
   const maxRetries = vm.runInContext('HTTP_MAX_RETRIES', context);
 
   assert.throws(() => {
-    context.graphFetch_('https://example.invalid/graph', { method: 'get' });
+    context.graphFetch_('https://graph.microsoft.com/v1.0/me/todo/lists', { method: 'get' });
   }, /TIME_BUDGET_HTTP: UrlFetch transient error \(Exception: Bandwidth quota exceeded/);
   assert.equal(fetches, maxRetries + 1);
   assert.equal(sleeps.length, maxRetries);
@@ -2769,7 +2769,7 @@ test('UrlFetchApp non-transient error re-throws immediately without retry', () =
   });
 
   assert.throws(() => {
-    context.graphFetch_('https://example.invalid/graph', { method: 'get' });
+    context.graphFetch_('https://graph.microsoft.com/v1.0/me/todo/lists', { method: 'get' });
   }, /Invalid URL protocol/);
   assert.equal(fetches, 1);
 });
@@ -8957,7 +8957,7 @@ test('v0.8.4: localized connection-layer failures (zh-TW 無法開啟網址, en 
     const maxRetries = vm.runInContext('HTTP_MAX_RETRIES', context);
 
     assert.throws(() => {
-      context.graphFetch_('https://example.invalid/graph', { method: 'get' });
+      context.graphFetch_('https://graph.microsoft.com/v1.0/me/todo/lists', { method: 'get' });
     }, /TIME_BUDGET_HTTP: UrlFetch transient error/);
     assert.equal(fetches, maxRetries + 1, message);
     assert.equal(sleeps.length, maxRetries, message);
