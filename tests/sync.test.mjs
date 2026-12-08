@@ -1092,7 +1092,8 @@ test('setupWizardPrepareGoogle initializes safe defaults and reports non-blockin
   assert.equal(typeof res.projectTimeZone, 'string');
   assert.equal(Array.isArray(res.appliedDefaults), true);
   assert.equal(res.blockingSteps.length, 0);
-  assert.equal(scriptStore.values.SYNC_LIST_DISCOVERY_MODE, 'auto');
+  assert.equal(scriptStore.values.SYNC_LIST_DISCOVERY_MODE, 'explicit');
+  for (const key of ['SYNC_ALLOW_DELETIONS', 'SYNC_ALLOW_LIST_DELETIONS', 'SYNC_ALLOW_TASK_MOVES']) assert.equal(scriptStore.values[key], 'false');
 });
 
 test('setupWizardOverview returns bounded status snapshot', () => {
@@ -1947,10 +1948,10 @@ test('initializeSafeDefaults installs missing public defaults and preserves unre
   const second = context.initializeSafeDefaults();
 
   assert.deepEqual(JSON.parse(JSON.stringify(first.updatedProperties)), {
-    SYNC_LIST_DISCOVERY_MODE: 'auto',
-    SYNC_ALLOW_DELETIONS: 'true',
-    SYNC_ALLOW_LIST_DELETIONS: 'true',
-    SYNC_ALLOW_TASK_MOVES: 'true'
+    SYNC_LIST_DISCOVERY_MODE: 'explicit',
+    SYNC_ALLOW_DELETIONS: 'false',
+    SYNC_ALLOW_LIST_DELETIONS: 'false',
+    SYNC_ALLOW_TASK_MOVES: 'false'
   });
   assert.deepEqual(JSON.parse(JSON.stringify(second.updatedProperties)), {});
   assert.deepEqual(
@@ -2015,10 +2016,10 @@ test('setupStatus returns bounded public-default status without exposing credent
   const { context, scriptStore, userStore } = loadContext({
     scriptTimeZone: 'America/Los_Angeles',
     scriptValues: {
-      SYNC_LIST_DISCOVERY_MODE: 'auto',
-      SYNC_ALLOW_DELETIONS: 'true',
-      SYNC_ALLOW_LIST_DELETIONS: 'true',
-      SYNC_ALLOW_TASK_MOVES: 'true',
+      SYNC_LIST_DISCOVERY_MODE: 'explicit',
+      SYNC_ALLOW_DELETIONS: 'false',
+      SYNC_ALLOW_LIST_DELETIONS: 'false',
+      SYNC_ALLOW_TASK_MOVES: 'false',
       MS_CLIENT_ID: 'client-id-sentinel',
       MS_CLIENT_SECRET: 'secret-sentinel',
       MS_TENANT_ID: 'tenant-id-sentinel',
@@ -2074,10 +2075,10 @@ test('setupStatus returns bounded public-default status without exposing credent
 test('setupStatus accepts deliberate valid overrides while showing public-default mismatches', () => {
   const { context } = loadContext({
     scriptValues: {
-      SYNC_LIST_DISCOVERY_MODE: 'explicit',
-      SYNC_ALLOW_DELETIONS: 'false',
-      SYNC_ALLOW_LIST_DELETIONS: 'false',
-      SYNC_ALLOW_TASK_MOVES: 'false'
+      SYNC_LIST_DISCOVERY_MODE: 'auto',
+      SYNC_ALLOW_DELETIONS: 'true',
+      SYNC_ALLOW_LIST_DELETIONS: 'true',
+      SYNC_ALLOW_TASK_MOVES: 'true'
     },
     scriptApp: { getProjectTriggers: () => [] }
   });
