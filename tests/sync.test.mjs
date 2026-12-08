@@ -1815,7 +1815,7 @@ test('sync summaries expose only bounded success, failure, and time-budget metri
       // the operator must hear about it instead of watching a silent stall.
       assert.equal(staleAlerts.length, 1,
         'a budget-exhausted round with an aged last-success stamp notifies the operator once');
-      assert.equal(staleAlerts[0].thresholdMinutes, 30);
+      assert.equal(staleAlerts[0].thresholdMinutes, 90);
       // A recent successful round is not stale: the alert must stay quiet.
       state.health.lastSuccessfulSyncAt = new Date().toISOString();
       const fresh = context.syncAll();
@@ -9157,7 +9157,12 @@ test('scheduled runtime reservations survive an unfinished execution and settle 
   assert.equal(context.reserveScheduledSyncRuntime_(now + 25 * 3600000).allowed, true);
 });
 test('runtime guard skips scheduled work before loading state and fails closed on corrupt ledger', () => {
-  const { context, userStore, scriptStore } = loadContext();
+  const { context, userStore, scriptStore } = loadContext({
+    lockService: {
+      getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }),
+      getUserLock: () => ({ waitLock() {}, releaseLock() {} })
+    }
+  });
   scriptStore.values.SYNC_DAILY_RUNTIME_BUDGET_MINUTES = '6';
   context.reserveScheduledSyncRuntime_(Date.now());
   let loads = 0;

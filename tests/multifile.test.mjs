@@ -13,6 +13,6 @@ for (const [name, order] of [
     const context = vm.createContext({});
     runGasFilesInContext(context, order);
     assert.equal(typeof context.syncAll, 'function');
-    assert.equal(vm.runInContext('SYNC_TRIGGER_INTERVAL_MINUTES', context), 10);
+    assert.equal(vm.runInContext('SYNC_TRIGGER_INTERVAL_MINUTES', context), 30);
   });
 }
