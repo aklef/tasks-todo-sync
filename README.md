@@ -61,7 +61,7 @@ Tasks–To Do Sync adds that connection. A task captured on one side can follow 
 
 Tasks–To Do Sync directly synchronizes Google Tasks and Microsoft To Do; the surrounding Google, Microsoft 365, and Apple workflows continue through their existing native integrations.
 
-The private trigger runs every 10 minutes. Ordinary changes normally appear within 0–10 min. Some guarded operations may take an additional sync cycle to settle.
+The private trigger runs every 30 minutes by default. Ordinary changes normally appear within 0–30 min. Some guarded operations may take an additional sync cycle to settle.
 
 ## What stays in sync
 
@@ -87,7 +87,7 @@ General automation platforms such as [Zapier](https://zapier.com/apps/google-tas
 - **Built for these two services.** Conflict checks, recovery journals, rename handling, and tombstones address the failure modes of task synchronization directly.
 - **Owned by you.** The engine, credentials, and state stay in your Google Apps Script project. There is no Tasks–To Do Sync subscription, hosted account, or task database.
 
-The synchronization engine is covered by 733 automated tests, GitHub CI, CodeQL, and real-account validation. Detailed reliability evidence and runtime boundaries are documented in the [engineering audit](docs/audit.md).
+The synchronization engine is covered by 736 automated tests, GitHub CI, CodeQL, and real-account validation. Detailed reliability evidence and runtime boundaries are documented in the [engineering audit](docs/audit.md).
 
 ## Get started
 
@@ -108,13 +108,13 @@ npx tasks-todo-sync init
 | **1 · Deploy** | Run `npx tasks-todo-sync init` | Creates your private Apps Script project, pushes the release, and opens the setup wizard |
 | **2 · Google sign-in** | Click through the consent screen | Validates safe defaults and script timezone ("Unverified app" → Advanced → Allow) |
 | **3 · Microsoft sign-in** | Enter short code at `microsoft.com/link` | Connects personal Microsoft To Do via Device Code Flow — no Azure setup or secrets |
-| **4 · Finalize** | Click "Activate" in the wizard | Schedules the 10-minute trigger, runs a health check, and starts synchronization |
+| **4 · Finalize** | Click "Activate" in the wizard | Schedules the 30-minute trigger, runs a health check, and starts synchronization |
 
 **Good to know before you connect:**
 
 - **Microsoft account types.** The guided flow uses Device Code Flow with a **personal** Microsoft account. Work or school (organizational) accounts are not supported by it — those deployments take the self-managed Azure/Entra route in the deployment guide, which is a longer setup than the five-minute personal path.
 - **What the engine touches.** Google: Tasks, a dedicated secondary calendar (`Tasks-ToDo-Sync`) that the engine creates itself, and email for alerts. Microsoft: To Do tasks, plus `MailboxSettings.Read` for the account's time zone. The full scope list with the purpose of each entry is in the [deployment guide](docs/deployment.md#oauth-scopes).
-- **Operating envelope.** Around **300 synced task pairs** is the conservative recommendation; **600 pairs** is an observed stress boundary, not a support promise. Rounds run every 10 minutes and each must finish inside the Apps Script execution budget.
+- **Operating envelope.** Around **300 synced task pairs** is the conservative recommendation; **600 pairs** is an observed stress boundary, not a support promise. Rounds run every 30 minutes by default and each must finish inside the Apps Script execution budget.
 - **Calendar projection is on by default.** Timed tasks appear as silent 30-minute events on the dedicated calendar; the popup reminder stays off unless you turn it on (`SYNC_CALENDAR_PROJECTION_REMINDER`).
 - **Desktop companion credentials.** The Windows companion reuses the OAuth credentials that `clasp login` already stores on your machine (`~/.clasprc.json`) to reach your private deployment — it never handles your Microsoft secrets, and deleting that file only costs you the transport until the next `clasp login`.
 - **`detect` briefly reads your project list.** The CLI's `detect` command downloads every Apps Script project visible to your account into a temporary local folder to fingerprint them, then deletes the copies. Nothing leaves your machine, but unrelated private scripts are read in the process.
@@ -149,3 +149,18 @@ Questions, ideas, or something not working? [Open an issue](https://github.com/s
 ## License
 
 MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+
+### Scheduled runtime controls
+
+These provider-independent Script Properties are optional (missing values use these defaults):
+
+| Setting | Default | Allowed values |
+| --- | --- | --- |
+| `SYNC_TRIGGER_INTERVAL_MINUTES` | 30 | 30, 60, 120, 240 |
+| `SYNC_DAILY_RUNTIME_BUDGET_MINUTES` | 70 | Integer 6–360 |
+| `SYNC_DAILY_RUNTIME_GUARD` | true | true, false |
+
+Set them in Project Settings → Script Properties or the private setup preferences. The companion CLI also supports `preferences --sync-interval 30 --daily-runtime-budget 70 --daily-runtime-guard true --json`. Run `createTrigger()` or click **Apply saved schedule** after saving interval changes; an existing 10-minute trigger from an older install does not change automatically when code is upgraded.
+
+The guard counts installed-trigger executions of this project only, in conservative rolling 24-hour hourly buckets (up to one extra hour retained). It reserves six minutes before starting and settles to elapsed seconds on normal exit. A killed run retains the reservation. It skips before loading sync state or accessing providers if the remaining budget cannot cover a full reservation. Manual `syncAll()` is not counted against trigger quota and retains the existing per-execution time limit. Lock-wait skips, other projects, pre-guard history and small guard overhead are not measured; this is a conservative local estimate, not Google's authoritative remaining quota. Disabling the guard still attempts accounting. A corrupt ledger causes guarded scheduled runs to defer; inspect the private user property `SYNC_RUNTIME_LEDGER_V1` and only clear it after reviewing execution history. A 70-minute budget leaves headroom against the 90-minute consumer quota; use larger values only when the account quota permits it.

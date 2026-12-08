@@ -40,10 +40,12 @@ let SYNC_TASK_CREATE_BATCH_AWAITING_FINAL_COMMIT_ = false;
 let SYNC_TASK_CREATE_BATCH_PENDING_STATE_ = null;
 const RUN_LIMIT_MS = 5.25 * 60 * 1000;
 const DESTRUCTIVE_OPERATION_RESERVE_MS = 45 * 1000;
-// Apps Script permits a six-minute execution.  Ten minutes is the first
-// supported minute cadence which remains above that hard ceiling, so a slow
-// run can finish or release its lock before the next scheduled opportunity.
-const SYNC_TRIGGER_INTERVAL_MINUTES = 10;
+// Conservative defaults; Apps Script's supported time-driven cadences are used.
+const SYNC_TRIGGER_INTERVAL_MINUTES = 30;
+const SYNC_DAILY_RUNTIME_BUDGET_MINUTES = 70;
+const SYNC_DAILY_RUNTIME_GUARD = true;
+const SYNC_RUNTIME_LEDGER_KEY = 'SYNC_RUNTIME_LEDGER_V1';
+const SYNC_RUNTIME_RESERVATION_SECONDS = 360;
 const MOVE_EXTENSION_NAME = 'com.tasksTodoSync.move';
 // Graph has returned two service-normalized open-extension identities for To Do.
 // Keep an exact allowlist: never accept a bare name, suffix match, or other prefix.

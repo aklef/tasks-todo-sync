@@ -1101,9 +1101,12 @@ test('setupWizardOverview returns bounded status snapshot', () => {
   assert.equal(typeof overview.microsoft, 'object');
   assert.equal(typeof overview.triggerAvailable, 'boolean');
   assert.equal(typeof overview.triggerCount, 'number');
-  assert.equal(overview.intervalMinutes, 10);
+  assert.equal(overview.intervalMinutes, 30);
   assert.equal(overview.lastSuccessfulSyncAt, null);
   assert.deepEqual(JSON.parse(JSON.stringify(overview.preferences)), {
+    syncIntervalMinutes: 30,
+    dailyRuntimeBudgetMinutes: 70,
+    dailyRuntimeGuardEnabled: true,
     calendarProjectionEnabled: true,
     calendarReminderEnabled: false,
     alertEmail: ''
@@ -1118,6 +1121,9 @@ test('setupWizardSavePreferences writes only bounded companion preferences', () 
     alertEmail: 'alerts@example.com'
   });
   assert.deepEqual(JSON.parse(JSON.stringify(saved)), {
+    syncIntervalMinutes: 30,
+    dailyRuntimeBudgetMinutes: 70,
+    dailyRuntimeGuardEnabled: true,
     calendarProjectionEnabled: true,
     calendarReminderEnabled: false,
     alertEmail: 'alerts@example.com'
@@ -1289,7 +1295,7 @@ test('a deployment whose rounds never complete is not left silent: stale-sync al
   assert.equal(sent.length, 0, 'a recently completed round is not stale');
 
   const stale = context.newState_();
-  stale.health.lastSuccessfulSyncAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  stale.health.lastSuccessfulSyncAt = new Date(Date.now() - 120 * 60 * 1000).toISOString();
   assert.equal(context.maybeSendSyncStaleAlert_(stale), true);
   assert.equal(sent.length, 1);
   assert.match(sent[0].subject, /Sync has not completed recently/);
@@ -1316,7 +1322,7 @@ test('healthCheck reports a deployment that has not completed a sync within thre
     }
   });
   const state = context.newState_();
-  state.health.lastSuccessfulSyncAt = new Date(Date.now() - 45 * 60 * 1000).toISOString();
+  state.health.lastSuccessfulSyncAt = new Date(Date.now() - 120 * 60 * 1000).toISOString();
   context.microsoftAuth_ = () => ({ hasAccess: () => true, mode: 'personal_device' });
   context.loadStateForInspection_ = () => ({ corrupt: false, state: state });
   const report = context.healthCheck();
@@ -1809,7 +1815,7 @@ test('sync summaries expose only bounded success, failure, and time-budget metri
       // the operator must hear about it instead of watching a silent stall.
       assert.equal(staleAlerts.length, 1,
         'a budget-exhausted round with an aged last-success stamp notifies the operator once');
-      assert.equal(staleAlerts[0].thresholdMinutes, 30);
+      assert.equal(staleAlerts[0].thresholdMinutes, 90);
       // A recent successful round is not stale: the alert must stay quiet.
       state.health.lastSuccessfulSyncAt = new Date().toISOString();
       const fresh = context.syncAll();
@@ -8291,11 +8297,12 @@ test('state replacement and explicit pair apply remain blocked while any move jo
   assert.throws(() => context.applyConfiguredListPairs(), /DELETION_JOURNAL_PENDING/);
 });
 
-test('createTrigger replaces sync triggers with the exact 10-minute cadence and explains overlap safety', () => {
+test('createTrigger replaces sync triggers with the exact 30-minute cadence and explains overlap safety', () => {
   const logs = [];
   const deleted = [];
   const everyMinutesCalls = [];
-  const { context } = loadContext();
+  const everyHoursCalls = [];
+  const { context, scriptStore } = loadContext();
   context.getSafetyConfig_ = () => ({ listDiscoveryMode: 'auto', googleListIds: [] });
   context.requireSyncAllowlist_ = () => {};
   context.loadStateForSync_ = () => context.newState_();
@@ -8312,6 +8319,7 @@ test('createTrigger replaces sync triggers with the exact 10-minute cadence and 
       return {
         timeBased() { return this; },
         everyMinutes(value) { everyMinutesCalls.push(value); return this; },
+        everyHours(value) { everyHoursCalls.push(value); return this; },
         create() { return { created: true }; }
       };
     }
@@ -8321,10 +8329,19 @@ test('createTrigger replaces sync triggers with the exact 10-minute cadence and 
   context.createTrigger();
 
   assert.deepEqual(deleted, ['sync']);
-  assert.deepEqual(everyMinutesCalls, [10]);
-  assert.match(logs.join('\n'), /every 10 minutes/);
+  assert.deepEqual(everyMinutesCalls, [30]);
+  assert.match(logs.join('\n'), /every 30 minutes/);
   assert.match(logs.join('\n'), /5\.25-minute budget/);
   assert.match(logs.join('\n'), /lock/);
+  for (const interval of [60, 120, 240]) {
+    scriptStore.values.SYNC_TRIGGER_INTERVAL_MINUTES = String(interval);
+    context.createTrigger();
+  }
+  assert.deepEqual(everyHoursCalls, [1, 2, 4]);
+  const before = deleted.length;
+  scriptStore.values.SYNC_TRIGGER_INTERVAL_MINUTES = '10';
+  assert.throws(() => context.createTrigger(), /SYNC_TRIGGER_INTERVAL_INVALID/);
+  assert.equal(deleted.length, before, 'invalid cadence cannot delete the existing trigger');
 });
 
 test('destructive task and list delete paths stop at the reserve with journals intact and no remote delete', () => {
@@ -8544,7 +8561,7 @@ test('completed move preserves its durable journal when the delete boundary runs
 test('time budget text promises full re-inventory instead of cursor resume', () => {
   assert.match(code, /next (?:round|invocation).*full inventory.*persisted page cursor/i);
   assert.doesNotMatch(code, /TIME_BUDGET_HTTP[^\n]*resum/i);
-  assert.match(code, /SYNC_TRIGGER_INTERVAL_MINUTES = 10/);
+  assert.match(code, /SYNC_TRIGGER_INTERVAL_MINUTES = 30/);
 });
 
 test('default diagnostic labels pseudonymize provider task and list IDs', () => {
@@ -9103,4 +9120,60 @@ test('fingerprintRemoteProject recognises a healthy remote pulled as .js', async
   assert.equal(result.confidence, 'high');
   // Only the genuinely foreign file is reported, not the 18 managed sources.
   assert.deepEqual(result.unknownFiles, ['notes.js']);
+});
+
+test('runtime settings are strict and schedule health follows the configured interval', () => {
+  const { context, scriptStore } = loadContext();
+  assert.equal(context.getSyncRuntimeConfig_().intervalMinutes, 30);
+  assert.equal(context.syncStaleThresholdMinutes_(), 90);
+  const saved = context.setupWizardSavePreferences({syncIntervalMinutes: 60, dailyRuntimeBudgetMinutes: 80, dailyRuntimeGuardEnabled: false});
+  assert.equal(saved.syncIntervalMinutes, 60);
+  assert.equal(saved.dailyRuntimeBudgetMinutes, 80);
+  assert.equal(saved.dailyRuntimeGuardEnabled, false);
+  assert.equal(context.syncStaleThresholdMinutes_(), 180);
+  assert.throws(() => context.setupWizardSavePreferences({syncIntervalMinutes: 15}), /SYNC_TRIGGER_INTERVAL_INVALID/);
+  assert.equal(scriptStore.values.SYNC_TRIGGER_INTERVAL_MINUTES, '60');
+  assert.throws(() => context.setupWizardSavePreferences({dailyRuntimeBudgetMinutes: 5}), /SYNC_DAILY_RUNTIME_BUDGET_INVALID/);
+  assert.throws(() => context.setupWizardSavePreferences({dailyRuntimeGuardEnabled: 'false'}), /SYNC_DAILY_RUNTIME_GUARD_INVALID/);
+});
+test('scheduled runtime reservations survive an unfinished execution and settle to elapsed seconds', () => {
+  const { context, userStore, scriptStore } = loadContext();
+  let now = 2000000000000;
+  vm.runInContext('Date.now = () => ' + now, context);
+  scriptStore.values.SYNC_DAILY_RUNTIME_BUDGET_MINUTES = '6';
+  const reserved = context.reserveScheduledSyncRuntime_(now);
+  assert.equal(reserved.allowed, true);
+  assert.equal(context.syncRuntimeStatus_().usedSeconds, 360);
+  assert.equal(context.reserveScheduledSyncRuntime_(now).reason, 'DAILY_RUNTIME_BUDGET');
+  scriptStore.values.SYNC_DAILY_RUNTIME_GUARD = 'false';
+  assert.equal(context.syncRuntimeStatus_().canStart, true);
+  scriptStore.values.SYNC_DAILY_RUNTIME_GUARD = 'true';
+  vm.runInContext('Date.now = () => ' + (now + 12001), context);
+  context.finishScheduledSyncRuntime_(reserved);
+  assert.equal(context.syncRuntimeStatus_().usedSeconds, 13);
+  assert.ok(userStore.values.SYNC_RUNTIME_LEDGER_V1);
+  vm.runInContext('Date.now = () => ' + (now + 25 * 3600000), context);
+  assert.equal(context.syncRuntimeStatus_().usedSeconds, 0);
+  assert.equal(context.reserveScheduledSyncRuntime_(now + 25 * 3600000).allowed, true);
+});
+test('runtime guard skips scheduled work before loading state and fails closed on corrupt ledger', () => {
+  const { context, userStore, scriptStore } = loadContext({
+    lockService: {
+      getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }),
+      getUserLock: () => ({ waitLock() {}, releaseLock() {} })
+    }
+  });
+  scriptStore.values.SYNC_DAILY_RUNTIME_BUDGET_MINUTES = '6';
+  context.reserveScheduledSyncRuntime_(Date.now());
+  let loads = 0;
+  context.loadStateForSync_ = () => { loads++; throw new Error('state access sentinel'); };
+  const skip = context.syncAll({triggerUid:'scheduled'});
+  assert.equal(skip.skipped, true);
+  assert.equal(skip.reason, 'DAILY_RUNTIME_BUDGET');
+  assert.equal(loads, 0);
+  userStore.values.SYNC_RUNTIME_LEDGER_V1 = 'invalid';
+  assert.equal(context.syncAll({triggerUid:'scheduled'}).reason, 'DAILY_RUNTIME_LEDGER_UNAVAILABLE');
+  assert.equal(loads, 0);
+  assert.throws(() => context.syncAll(), /state access sentinel/);
+  assert.equal(loads, 1, 'manual invocation is not charged to the trigger budget');
 });

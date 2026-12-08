@@ -52,8 +52,8 @@ Return to the Apps Script editor:
 1. Select `setupStatus` and click **Run**. Resolve unexpected configuration or authorization issues. A first Google consent screen may require **Advanced → Go to project → Allow**; managed accounts may require administrator approval.
 2. Select `dryRunReport`, click **Run**, and review warnings, exclusions, faults, lists, and any `pendingMoves[]` entries. This report is read-only.
 3. Create a small disposable test list, select `syncAll`, and click **Run** twice. Confirm pairing and the expected deletion safeguards.
-4. Select `createTrigger`, click **Run**, then run `healthCheck` to confirm the 10-minute schedule.
+4. Select `createTrigger`, click **Run**, then run `healthCheck` to confirm the 30-minute schedule.
 
 Cross-list moves use a destination-first replacement: the new counterpart is created and verified under a durable recovery journal before the old counterpart is retired. Provider IDs change, and provider-only metadata without a cross-platform equivalent may not transfer. The deployment guide documents recovery and rollback.
 
-Ordinary changes normally appear within 0–10 minutes; operations requiring two complete confirmation rounds normally settle within 10–20 minutes. A time-budget exit starts a complete inventory on the next trigger. For rollback, explicit pairing, deletion validation, or operational recovery, use the [deployment guide](deployment.md).
+Ordinary changes normally appear within 0–30 minutes; operations requiring two complete confirmation rounds normally settle within 30–60 minutes. A time-budget exit starts a complete inventory on the next trigger. For rollback, explicit pairing, deletion validation, or operational recovery, use the [deployment guide](deployment.md).

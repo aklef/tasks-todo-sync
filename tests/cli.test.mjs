@@ -726,6 +726,9 @@ test('preferences --json calls the bounded Apps Script preference endpoint', asy
   const exitCode = await main([
     'preferences',
     '--json',
+    '--sync-interval', '60',
+    '--daily-runtime-budget', '75',
+    '--daily-runtime-guard', 'false',
     '--calendar-projection',
     'true',
     '--calendar-reminder',
@@ -740,6 +743,9 @@ test('preferences --json calls the bounded Apps Script preference endpoint', asy
   assert.equal(payload.ok, true);
   assert.ok(webAppCall, 'the preference change must go over the web app JSON API');
   assert.deepEqual(webAppCall.params, [{
+    syncIntervalMinutes: 60,
+    dailyRuntimeBudgetMinutes: 75,
+    dailyRuntimeGuardEnabled: false,
     calendarProjectionEnabled: true,
     calendarReminderEnabled: false,
     alertEmail: 'alerts@example.com'

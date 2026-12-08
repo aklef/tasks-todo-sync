@@ -412,3 +412,109 @@ function forceMicrosoftRefresh_(service) {
     };
   }
 }
+
+
+// Provider-independent, user-scoped accounting of installed trigger runs.
+// Hour buckets are deliberately retained until the entire bucket is older
+// than 24 hours. This overcounts by at most an hour, rather than resetting
+// prematurely at midnight or assuming Google exposes remaining quota.
+function getSyncRuntimeConfig_() {
+  const p = PropertiesService.getScriptProperties();
+  const intervalRaw = String(p.getProperty('SYNC_TRIGGER_INTERVAL_MINUTES') || '').trim();
+  const budgetRaw = String(p.getProperty('SYNC_DAILY_RUNTIME_BUDGET_MINUTES') || '').trim();
+  const guardRaw = String(p.getProperty('SYNC_DAILY_RUNTIME_GUARD') || '').trim().toLowerCase();
+  return validateSyncRuntimeConfig_({
+    intervalMinutes: intervalRaw === '' ? SYNC_TRIGGER_INTERVAL_MINUTES : (/^\d+$/.test(intervalRaw) ? Number(intervalRaw) : NaN),
+    budgetMinutes: budgetRaw === '' ? SYNC_DAILY_RUNTIME_BUDGET_MINUTES : (/^\d+$/.test(budgetRaw) ? Number(budgetRaw) : NaN),
+    guardEnabled: guardRaw === '' ? SYNC_DAILY_RUNTIME_GUARD : (guardRaw === 'true' ? true : guardRaw === 'false' ? false : null)
+  });
+}
+
+function validateSyncRuntimeConfig_(config) {
+  if (![30, 60, 120, 240].includes(config.intervalMinutes)) {
+    throw new Error('SYNC_TRIGGER_INTERVAL_INVALID: choose 30, 60, 120 or 240 minutes.');
+  }
+  if (!Number.isInteger(config.budgetMinutes) || config.budgetMinutes < 6 || config.budgetMinutes > 360) {
+    throw new Error('SYNC_DAILY_RUNTIME_BUDGET_INVALID: choose a whole number of minutes from 6 to 360.');
+  }
+  if (typeof config.guardEnabled !== 'boolean') {
+    throw new Error('SYNC_DAILY_RUNTIME_GUARD_INVALID: choose true or false.');
+  }
+  return config;
+}
+
+function syncRuntimeLedger_(nowMs) {
+  const p = PropertiesService.getUserProperties();
+  const hour = Math.floor(nowMs / 3600000);
+  const raw = p.getProperty(SYNC_RUNTIME_LEDGER_KEY);
+  let buckets = {};
+  if (raw !== null && raw !== '') {
+    let decoded;
+    try { decoded = JSON.parse(raw); } catch (e) { throw new Error('SYNC_RUNTIME_LEDGER_INVALID'); }
+    if (!decoded || decoded.version !== 1 || !decoded.buckets || typeof decoded.buckets !== 'object' || Array.isArray(decoded.buckets)) {
+      throw new Error('SYNC_RUNTIME_LEDGER_INVALID');
+    }
+    for (const key of Object.keys(decoded.buckets)) {
+      const n = Number(key);
+      const seconds = decoded.buckets[key];
+      if (!Number.isSafeInteger(n) || String(n) !== key || n > hour ||
+          !Number.isSafeInteger(seconds) || seconds < 0) throw new Error('SYNC_RUNTIME_LEDGER_INVALID');
+      if (n >= hour - 24) buckets[key] = seconds;
+    }
+  }
+  const usedSeconds = Object.keys(buckets).reduce(function(total, key) { return total + buckets[key]; }, 0);
+  if (!Number.isSafeInteger(usedSeconds)) throw new Error('SYNC_RUNTIME_LEDGER_INVALID');
+  return { properties: p, hour: hour, buckets: buckets, usedSeconds: usedSeconds };
+}
+
+function syncRuntimeStatus_() {
+  const config = getSyncRuntimeConfig_();
+  try {
+    const ledger = syncRuntimeLedger_(Date.now());
+    return {
+      guardEnabled: config.guardEnabled, budgetMinutes: config.budgetMinutes,
+      usedSeconds: ledger.usedSeconds, remainingSeconds: Math.max(0, config.budgetMinutes * 60 - ledger.usedSeconds),
+      canStart: !config.guardEnabled || ledger.usedSeconds + SYNC_RUNTIME_RESERVATION_SECONDS <= config.budgetMinutes * 60,
+      ledgerAvailable: true
+    };
+  } catch (e) {
+    return { guardEnabled: config.guardEnabled, budgetMinutes: config.budgetMinutes,
+      usedSeconds: null, remainingSeconds: null, canStart: !config.guardEnabled, ledgerAvailable: false };
+  }
+}
+
+// Called only under the existing global sync lock, before state load or any
+// provider call. A durable reservation remains if the execution is killed.
+// Manual runs are outside the installed-trigger runtime quota.
+function reserveScheduledSyncRuntime_(startedAt) {
+  const config = getSyncRuntimeConfig_();
+  try {
+    const ledger = syncRuntimeLedger_(Date.now());
+    if (config.guardEnabled && ledger.usedSeconds + SYNC_RUNTIME_RESERVATION_SECONDS > config.budgetMinutes * 60) {
+      return { allowed: false, reason: 'DAILY_RUNTIME_BUDGET' };
+    }
+    ledger.buckets[ledger.hour] = (ledger.buckets[ledger.hour] || 0) + SYNC_RUNTIME_RESERVATION_SECONDS;
+    ledger.properties.setProperty(SYNC_RUNTIME_LEDGER_KEY, JSON.stringify({ version: 1, buckets: ledger.buckets }));
+    return { allowed: true, hour: ledger.hour, startedAt: startedAt };
+  } catch (e) {
+    console.warn('[RuntimeBudget] Ledger unavailable; scheduled accounting could not reserve runtime.');
+    return config.guardEnabled ? { allowed: false, reason: 'DAILY_RUNTIME_LEDGER_UNAVAILABLE' } : { allowed: true, untracked: true };
+  }
+}
+
+function finishScheduledSyncRuntime_(reservation) {
+  if (!reservation || !reservation.allowed || reservation.untracked) return;
+  try {
+    const now = Date.now();
+    if (now < reservation.startedAt) return; // retain the conservative reservation
+    const ledger = syncRuntimeLedger_(now);
+    const reserved = ledger.buckets[reservation.hour];
+    if (!Number.isSafeInteger(reserved) || reserved < SYNC_RUNTIME_RESERVATION_SECONDS) return;
+    // Round up to the second. Do not cap elapsed time at the reservation.
+    const actual = Math.max(1, Math.ceil((now - reservation.startedAt) / 1000));
+    ledger.buckets[reservation.hour] = reserved - SYNC_RUNTIME_RESERVATION_SECONDS + actual;
+    ledger.properties.setProperty(SYNC_RUNTIME_LEDGER_KEY, JSON.stringify({ version: 1, buckets: ledger.buckets }));
+  } catch (e) {
+    console.warn('[RuntimeBudget] Could not settle runtime; the conservative reservation remains.');
+  }
+}

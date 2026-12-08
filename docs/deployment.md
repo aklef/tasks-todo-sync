@@ -2,7 +2,7 @@
 
 ## Scope and release boundary
 
-This guide is the operational source of truth for the personal Google Apps Script synchronizer. A private Apps Script trigger runs every 10 minutes; GitHub hosts the source and release history. Fresh projects enable automatic list discovery, task deletion, list deletion, and cross-list task moves. Existing explicit Script Properties are preserved. See the [changelog](../CHANGELOG.md) for history and the [engineering audit](audit.md) for evidence and limits.
+This guide is the operational source of truth for the personal Google Apps Script synchronizer. A private Apps Script trigger runs every 30 minutes by default; GitHub hosts the source and release history. Fresh projects enable automatic list discovery, task deletion, list deletion, and cross-list task moves. Existing explicit Script Properties are preserved. See the [changelog](../CHANGELOG.md) for history and the [engineering audit](audit.md) for evidence and limits.
 
 Google and Microsoft authorization are separate sign-ins. The CLI deploys source only; Google consent, private web-app deployment, Microsoft authorization, and validation remain manual and private.
 
@@ -115,7 +115,7 @@ Everything the engine asks for, why it asks, and whether you can live without it
 | `.../auth/calendar` | Create and update events on the dedicated secondary `Tasks-ToDo-Sync` calendar that the engine itself creates. Nothing is written to your primary calendar | Only by turning calendar projection off — but the scope is requested either way, because the manifest is static. Set `SYNC_CALENDAR_PROJECTION=false` after install if you do not want the events |
 | `.../auth/script.external_request` | Call the Microsoft Graph API from Apps Script | No |
 | `.../auth/script.send_mail` | Send alert emails to the deploying account | No (alerts degrade to execution-log lines) |
-| `.../auth/script.scriptapp` | Create and manage the 10-minute `syncAll` trigger | No |
+| `.../auth/script.scriptapp` | Create and manage the 30-minute `syncAll` trigger | No |
 | `.../auth/userinfo.email` | Resolve the alert recipient when `ALERT_EMAIL` is not set | No |
 
 **Microsoft** (Personal mode; Advanced mode requests the same delegated task scope through your own app registration):
@@ -124,7 +124,7 @@ Everything the engine asks for, why it asks, and whether you can live without it
 | --- | --- | --- |
 | `Tasks.ReadWrite` | Read and write Microsoft To Do tasks and checklists | No |
 | `MailboxSettings.Read` | Read the mailbox time zone so date-only due dates survive cross-time-zone setups | Only by declining it on the consent screen; date-only dues then assume the project time zone |
-| `offline_access` | Keep a refresh token so the 10-minute rounds run unattended | No |
+| `offline_access` | Keep a refresh token so the 30-minute rounds run unattended | No |
 
 The web app itself is deployed with **access = MYSELF**: only the deploying Google account can reach it, and side-effecting actions accept POST requests only.
 
@@ -158,11 +158,11 @@ If you use **Apple Reminders** connected to your Microsoft account **and** Apple
 1. Run `setupStatus()` and resolve unexpected configuration or authorization results. Confirm that the reported Microsoft mode is the one you intended. A first Google consent screen may show **Advanced → Go to project → Allow**; managed accounts may require administrator approval.
 2. Run `dryRunReport()` and review warnings, exclusions, faults, list pairing, and `pendingMoves[]`. It is read-only and point-in-time.
 3. Create a small disposable test list and run `syncAll()` twice. Confirm pairing and the expected two-round deletion safeguards.
-4. Run `createTrigger()` and use `healthCheck()` to confirm the 10-minute schedule.
+4. Run `createTrigger()` and use `healthCheck()` to confirm the 30-minute schedule.
 
 ## Runtime and capacity boundary
 
-Apps Script permits at most six minutes per execution. The script budgets 5.25 minutes, leaving a 45-second platform reserve. Destructive task, list, and move-journal paths reserve additional time before live revalidation, durable journal writes, or remote deletion. A global lock skips overlapping invocations. Ordinary changes normally appear in 0–10 minutes; operations requiring two complete confirmation rounds normally settle in 10–20 minutes.
+Apps Script permits at most six minutes per execution. The script budgets 5.25 minutes, leaving a 45-second platform reserve. Destructive task, list, and move-journal paths reserve additional time before live revalidation, durable journal writes, or remote deletion. A global lock skips overlapping invocations. Ordinary changes normally appear in 0–30 minutes; operations requiring two complete confirmation rounds normally settle in 30–60 minutes.
 
 Pagination uses bounded page-token and page-count guards and fails closed on repeated tokens, unreasonable page counts, or insufficient execution time. A time-budget exit starts a complete inventory on the next trigger; no page cursor, delta token, or shard checkpoint is persisted. See the [audit](audit.md) for the measured storage model and exact limits.
 
