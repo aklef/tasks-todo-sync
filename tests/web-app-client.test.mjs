@@ -127,3 +127,15 @@ test('incomplete modern credentials still fail closed without network access', a
   assert.equal(reply.error.code, 'NO_CREDENTIALS');
   assert.equal(fetchCalled, false);
 });
+
+test('no implicit global clasp credential fallback', async () => {
+  const previous = process.env.TASKSTODOSYNC_CLASP_CREDENTIALS;
+  delete process.env.TASKSTODOSYNC_CLASP_CREDENTIALS;
+  try {
+    const reply = await callWebAppAction({ deploymentId: 'test', action: 'webAppHandshake', fetchImpl: () => { throw new Error('unexpected network request'); } });
+    assert.equal(reply.ok, false);
+    assert.equal(reply.error.code, 'NO_CREDENTIALS');
+  } finally {
+    if (previous !== undefined) process.env.TASKSTODOSYNC_CLASP_CREDENTIALS = previous;
+  }
+});
