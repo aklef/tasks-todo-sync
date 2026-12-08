@@ -47,6 +47,7 @@ function load(scriptValues = {}) {
       sleep() {}
     },
     Calendar: {
+      Calendars: { insert: () => { calendarLookups += 1; return { id: 'test-cal-id' }; } },
       Events: {
         get(calId, id) {
           if (calId === 'stale-cal') { const err = new Error('Not found'); err.statusCode = 404; throw err; }

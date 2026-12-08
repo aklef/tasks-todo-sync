@@ -71,6 +71,7 @@ function loadContext() {
       sleep() {}
     },
     Calendar: {
+      Calendars: { insert: () => { return { id: 'test-cal-id' }; } },
       Events: {
         get(calId, id) {
           if (calendarEvents[id]) return calendarEvents[id];
