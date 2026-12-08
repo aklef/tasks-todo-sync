@@ -1,8 +1,7 @@
 #!/bin/sh
 # tasks-todo-sync — one-command bootstrap (macOS / Linux)
 #
-# Usage:
-#   curl -fsSL https://raw.githubusercontent.com/simonchai-tw/tasks-todo-sync/main/bootstrap.sh | sh
+# Usage: review a checked-out copy, then run sh bootstrap.sh with Node.js installed.
 #
 # What it does:
 #   1. checks for Node.js >= 22 with npm/npx (mirrors package.json "engines");
@@ -18,7 +17,7 @@
 #     test before being called stable — do not market this as "tested on Mac".
 #
 # Environment override: TTS_VERSION=<version> pins the package version;
-# default is `latest`.
+# default is the release corresponding to this source.
 
 set -u
 
@@ -62,117 +61,17 @@ case "$(uname -s)" in
 esac
 
 major=$(node_major)
-if [ "$major" -ge "$NODE_MIN_MAJOR" ] && have_npm; then
-  say "Node.js $(node -v) with npm found. OK."
-else
-  if [ "$major" -eq 0 ]; then
-    say "Node.js >= $NODE_MIN_MAJOR was not found."
-  elif [ "$major" -lt "$NODE_MIN_MAJOR" ]; then
-    say "Node.js v$major is too old (need >= $NODE_MIN_MAJOR)."
-  else
-    say "Node.js was found but npm/npx is missing."
-  fi
-
-  if [ "$OS" = mac ]; then
-    if command -v brew >/dev/null 2>&1; then
-      if ask "Install Node.js now with Homebrew (brew install node)? [y/N] "; then
-        case "$REPLY" in
-          y|Y|yes|YES)
-            brew install node || exit 1
-            ;;
-          *)
-            say "Cancelled. Install Node.js >= $NODE_MIN_MAJOR yourself, then re-run this script."
-            exit 1
-            ;;
-        esac
-      else
-        say "No interactive input available. Run: brew install node"
-        exit 1
-      fi
-    else
-      say ""
-      say "Homebrew was not found. Options:"
-      say "  [1] Install Homebrew first (official installer; asks for your password), then Node.js"
-      say "  [2] Download the official Node.js installer from https://nodejs.org/ and run it yourself"
-      if ask "Choose [1/2]: "; then
-        case "$REPLY" in
-          1)
-            /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" || exit 1
-            # brew lands in different prefixes on Apple Silicon vs Intel; make
-            # sure this shell can see it before installing node.
-            if [ -x /opt/homebrew/bin/brew ]; then
-              eval "$(/opt/homebrew/bin/brew shellenv)"
-            elif [ -x /usr/local/bin/brew ]; then
-              eval "$(/usr/local/bin/brew shellenv)"
-            fi
-            brew install node || exit 1
-            ;;
-          2)
-            open "https://nodejs.org/" 2>/dev/null || say "Open https://nodejs.org/ in a browser and install the LTS package."
-            say "After installing Node.js, re-run this bootstrap command."
-            exit 0
-            ;;
-          *)
-            say "Cancelled."
-            exit 1
-            ;;
-        esac
-      else
-        say "No interactive input available. Do one of:"
-        say '  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" && brew install node'
-        say "  or install Node.js from https://nodejs.org/ then re-run this script."
-        exit 1
-      fi
-    fi
-  else
-    say ""
-    say "Options:"
-    say "  [1] Install Node.js via nvm (user-space, no sudo)"
-    say "  [2] Show the package-manager command for this distro"
-    if ask "Choose [1/2]: "; then
-      case "$REPLY" in
-        1)
-          # Pinned nvm release for reproducibility.
-          curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash || exit 1
-          export NVM_DIR="$HOME/.nvm"
-          # shellcheck disable=SC1091
-          [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
-          nvm install "$NODE_MIN_MAJOR" || exit 1
-          ;;
-        2)
-          if command -v apt-get >/dev/null 2>&1; then
-            say "  curl -fsSL https://deb.nodesource.com/setup_${NODE_MIN_MAJOR}.x | sudo -E bash - && sudo apt-get install -y nodejs"
-          elif command -v dnf >/dev/null 2>&1; then
-            say "  sudo dnf install -y nodejs npm"
-          elif command -v pacman >/dev/null 2>&1; then
-            say "  sudo pacman -S nodejs npm"
-          else
-            say "  Install Node.js >= $NODE_MIN_MAJOR with your distro's package manager or from https://nodejs.org/"
-          fi
-          say "Then re-run this bootstrap command."
-          exit 0
-          ;;
-        *)
-          say "Cancelled."
-          exit 1
-          ;;
-      esac
-    else
-      say "No interactive input available. Install Node.js >= $NODE_MIN_MAJOR (e.g. via nvm), then re-run."
-      exit 1
-    fi
-  fi
-
-  # Re-check after installation. A fresh install may only be visible in a new
-  # shell session; say so instead of pushing on with a broken environment.
-  major=$(node_major)
-  if [ "$major" -lt "$NODE_MIN_MAJOR" ] || ! have_npm; then
-    say "Node.js >= $NODE_MIN_MAJOR with npm is still not available in this shell."
-    say "Open a new terminal and re-run this bootstrap command."
-    exit 1
-  fi
+if [ "$major" -lt "$NODE_MIN_MAJOR" ] || ! have_npm; then
+  say "Install Node.js >= $NODE_MIN_MAJOR using your trusted OS package manager or https://nodejs.org/."
+  exit 1
+fi
+# Never download and execute arbitrary shell scripts or package tags.
+version=${TTS_VERSION:-1.5.0}
+if ! printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+  say "TTS_VERSION must be an explicit semantic version."
+  exit 1
 fi
 
 say ""
 say "Environment ready (node $(node -v)). Starting the guided setup..."
-exec npx -y "${PACKAGE}@${TTS_VERSION:-latest}" init "$@"
+exec npx --ignore-scripts "${PACKAGE}@${version}" init "$@"

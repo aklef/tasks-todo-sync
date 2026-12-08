@@ -22,22 +22,18 @@ test('bootstrap minimum Node version matches the engines field (single source)',
   assert.equal(declared, major, 'bootstrap.sh NODE_MIN_MAJOR must match package.json engines.node');
 });
 
-test('bootstrap does not assume Homebrew exists (offers a no-brew route)', () => {
+test('bootstrap never fetches and executes remote shell scripts', () => {
   const source = readFileSync(script, 'utf8');
-  assert.match(source, /command -v brew/, 'must branch on brew presence, not assume it');
-  assert.match(source, /nodejs\.org/, 'must offer the official installer when brew is missing');
+  assert.doesNotMatch(source, /curl\s|wget\s/);
+  assert.doesNotMatch(source, /:-latest/);
+  assert.match(source, /TTS_VERSION must be an explicit semantic version/);
+  assert.match(source, /exec npx --ignore-scripts/);
+  assert.match(source, /nodejs\.org/);
 });
-
-test('bootstrap fails closed when no interactive input is available', () => {
+test('default package version matches manifest', () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
   const source = readFileSync(script, 'utf8');
-  assert.match(source, /\/dev\/tty/, 'prompts must fall back to /dev/tty when stdin is the piped script');
-  assert.match(source, /No interactive input available/, 'every interactive path needs a non-interactive escape');
-});
-
-test('bootstrap hands over to the guided setup instead of dropping the user at docs', () => {
-  const source = readFileSync(script, 'utf8');
-  assert.match(source, /exec npx -y "\$\{PACKAGE\}@/, 'must continue into the package CLI');
-  assert.match(source, /init "\$@"/, 'must run the guided init command with pass-through args');
+  assert.ok(source.includes('TTS_VERSION:-' + pkg.version + '}'));
 });
 
 test('bootstrap.sh passes sh -n syntax check (when a POSIX shell is available)', () => {
