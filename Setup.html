@@ -495,7 +495,7 @@
           <div class="step-badge" id="stepBadge3">3</div>
           <div class="step-info">
             <span class="step-title">3. Schedule &amp; Sync</span>
-            <span class="step-sub">10-min Trigger</span>
+            <span class="step-sub">30-min default</span>
           </div>
         </div>
       </nav>
@@ -597,7 +597,7 @@
       <!-- STEP 3 PANEL: Schedule & Sync -->
       <section class="panel-card" id="panelStep3" hidden>
         <h2>Finalize &amp; Schedule Auto-Sync</h2>
-        <p class="subtitle">Complete the setup by activating an automatic 10-minute sync trigger. The trigger runs privately in the background in your Google account.</p>
+        <p class="subtitle">Complete the setup by activating an automatic sync trigger (30 minutes by default). The trigger runs privately in the background in your Google account.</p>
 
         <div class="check-list" id="finalCheckList">
           <div class="check-row ok" id="finalRowGoogle">
@@ -637,7 +637,7 @@
             </div>
             <div class="check-body">
               <div class="check-label">Automatic Background Trigger</div>
-              <div class="check-detail" id="finalDetailTrigger">10-minute cadence (idempotent, safe)</div>
+              <div class="check-detail" id="finalDetailTrigger">30-minute default cadence (configurable)</div>
             </div>
           </div>
           <div class="check-row" id="finalRowHealth">
@@ -654,6 +654,19 @@
 
         <div class="preferences-card">
           <div class="preferences-title">Companion preferences</div>
+          <div class="preference-row" style="display:block;">
+            <label class="preference-label" for="prefSyncInterval">Sync interval (minutes)</label>
+            <select class="email-input" id="prefSyncInterval"><option value="30">30 (default)</option><option value="60">60</option><option value="120">120</option><option value="240">240</option></select>
+            <span class="preference-detail">Save preferences, then apply the schedule. Existing triggers are not changed by saving alone.</span>
+            <label class="preference-label" for="prefDailyBudget">Daily scheduled runtime budget (minutes)</label>
+            <input class="email-input" id="prefDailyBudget" type="number" min="6" max="360" step="1" value="70">
+            <label><input type="checkbox" id="prefRuntimeGuard" checked> Enable daily runtime guard</label>
+            <div class="actions-bar" style="margin-top:10px;">
+              <button class="btn btn-secondary" type="button" onclick="savePreferences()">Save preferences</button>
+              <button class="btn btn-secondary" type="button" onclick="applyRuntimeSchedule()">Apply saved schedule</button>
+            </div>
+            <span class="preference-detail" id="runtimeBudgetStatus"></span>
+          </div>
           <div class="preference-row">
             <div>
               <span class="preference-label">Tasks-ToDo-Sync calendar</span>
@@ -689,7 +702,7 @@
 
         <div class="banner banner-success" id="finalSuccessBanner" hidden>
           <div>
-            <strong>All systems ready!</strong> Auto-sync is active and running every 10 minutes in the background. Tasks created or edited in either Google Tasks or Microsoft To Do will automatically synchronize.
+            <strong>All systems ready!</strong> Auto-sync is active and running on the configured schedule in the background. Tasks created or edited in either Google Tasks or Microsoft To Do will automatically synchronize.
           </div>
         </div>
 
@@ -1041,7 +1054,7 @@
           if (res && res.ok) {
             document.getElementById('bootstrapCard').hidden = true;
             // Kick the first sync immediately so the user sees results
-            // without waiting for the 10-minute trigger.
+            // without waiting for the scheduled trigger.
             runFirstSync();
           } else {
             btn.disabled = false;
@@ -1057,6 +1070,13 @@
         if (!window.google || !google.script || !google.script.run) return;
         google.script.run.withSuccessHandler(function(data) {
           if (data && data.preferences) {
+            document.getElementById('prefSyncInterval').value = String(data.preferences.syncIntervalMinutes || 30);
+            document.getElementById('prefDailyBudget').value = String(data.preferences.dailyRuntimeBudgetMinutes || 70);
+            document.getElementById('prefRuntimeGuard').checked = data.preferences.dailyRuntimeGuardEnabled !== false;
+            const runtimeBudget = data.runtimeBudget;
+            document.getElementById('runtimeBudgetStatus').textContent = runtimeBudget && runtimeBudget.ledgerAvailable
+              ? 'Estimated scheduled runtime used: ' + (runtimeBudget.usedSeconds / 60).toFixed(1) + ' min.'
+              : 'Scheduled runtime accounting unavailable.';
             document.getElementById('prefCalendarProjection').checked = data.preferences.calendarProjectionEnabled !== false;
             document.getElementById('prefCalendarReminder').checked = data.preferences.calendarReminderEnabled === true;
             document.getElementById('prefAlertEmail').value = data.preferences.alertEmail || '';
@@ -1067,7 +1087,7 @@
           renderOverviewHealth(data && data.health);
           renderBootstrapCard(data && data.bootstrap);
           if (data && data.triggerCount > 0) {
-            markRowSuccess('finalRowTrigger', 'finalIconBoxTrigger', 'finalDetailTrigger', data.triggerCount + ' active syncAll trigger(s) found (every ' + data.intervalMinutes + ' mins).');
+            markRowSuccess('finalRowTrigger', 'finalIconBoxTrigger', 'finalDetailTrigger', data.triggerCount + ' active syncAll trigger(s) found; configured interval ' + data.intervalMinutes + ' mins (apply saved schedule to change existing trigger).');
             document.getElementById('btnActivate').hidden = true;
             document.getElementById('btnRunSyncNow').hidden = false;
             document.getElementById('finalSuccessBanner').hidden = false;
@@ -1079,6 +1099,9 @@
         if (!window.google || !google.script || !google.script.run) return;
         const status = document.getElementById('preferenceStatus');
         const input = {
+          syncIntervalMinutes: Number(document.getElementById('prefSyncInterval').value),
+          dailyRuntimeBudgetMinutes: Number(document.getElementById('prefDailyBudget').value),
+          dailyRuntimeGuardEnabled: document.getElementById('prefRuntimeGuard').checked,
           calendarProjectionEnabled: document.getElementById('prefCalendarProjection').checked,
           calendarReminderEnabled: document.getElementById('prefCalendarReminder').checked,
           alertEmail: document.getElementById('prefAlertEmail').value.trim()
@@ -1087,7 +1110,7 @@
         status.textContent = 'Saving preferences…';
         google.script.run
           .withSuccessHandler(function(saved) {
-            status.textContent = 'Preferences saved.';
+            status.textContent = 'Preferences saved. Apply saved schedule if the interval changed.';
             if (saved) document.getElementById('prefAlertEmail').value = saved.alertEmail || '';
           })
           .withFailureHandler(function(error) {
@@ -1095,6 +1118,19 @@
             alert('Preference error: ' + (error && error.message || error));
           })
           .setupWizardSavePreferences(input);
+      }
+
+      function applyRuntimeSchedule() {
+        if (!window.google || !google.script || !google.script.run) return;
+        const status = document.getElementById('preferenceStatus');
+        status.hidden = false;
+        status.textContent = 'Applying saved schedule…';
+        google.script.run.withSuccessHandler(function() {
+          status.textContent = 'Saved schedule applied.';
+          refreshStep3Overview();
+        }).withFailureHandler(function(error) {
+          status.textContent = 'Schedule could not be applied: ' + (error && error.message || error);
+        }).createTrigger();
       }
 
       function refreshMsStatus() {
@@ -1116,7 +1152,7 @@
         google.script.run.withSuccessHandler(function(res) {
           activateSpinner.hidden = true;
           if (res && res.ok) {
-            markRowSuccess('finalRowTrigger', 'finalIconBoxTrigger', 'finalDetailTrigger', '10-minute automatic background trigger active.');
+            markRowSuccess('finalRowTrigger', 'finalIconBoxTrigger', 'finalDetailTrigger', 'Automatic background trigger active.');
             renderOverviewHealth({
               state: res.health && res.health.ok === true ? 'pass' : 'fail',
               message: res.health && res.health.ok === true ? 'No open issues.' : (((res.health && res.health.issues) || []).join(' | ') || 'Health check reported issues.'),

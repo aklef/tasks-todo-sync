@@ -155,7 +155,7 @@ for (const name of requiredFunctions) {
 const declarations = new Map([...code.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*)\s*=\s*([^;]+);/g)]
   .map((match) => [match[1], match[2].replace(/\s+/g, ' ').trim()]));
 for (const [name, expected] of [
-  ['SYNC_TRIGGER_INTERVAL_MINUTES', '10'],
+  ['SYNC_TRIGGER_INTERVAL_MINUTES', '30'],
   ['DESTRUCTIVE_OPERATION_RESERVE_MS', '45 * 1000'],
   ['ALLOW_NAME_PAIRING', 'false'],
   ['REQUIRE_LIST_ALLOWLIST', 'true'],
@@ -186,8 +186,8 @@ assert(/const\s+MOVE_EXTENSION_NAME\s*=\s*['"]com\.tasksTodoSync\.move['"]/.test
 assert(/const\s+MOVE_EXTENSION_IDS\s*=\s*\[[\s\S]*?MOVE_EXTENSION_NAME/.test(code)
   && /MOVE_EXTENSION_IDS\.indexOf\(extension\.id\)\s*>=\s*0/.test(code),
   'move recovery must use the service-normalized extension-id allowlist');
-assert(/\.everyMinutes\(SYNC_TRIGGER_INTERVAL_MINUTES\)/.test(code),
-  'trigger cadence must use the configured interval constant');
+assert(/\.everyMinutes\(interval\)/.test(code) && /\.everyHours\(interval \/ 60\)/.test(code),
+  'trigger cadence must use the validated interval');
 assert(/function\s+taskMoveOperationIntent_\s*\(/.test(code)
   && /taskMoveOperationEvidenceDigest_\s*\(/.test(code),
   'move operation intent and evidence helpers must remain present');

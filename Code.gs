@@ -667,11 +667,15 @@ function setupWizardOverview() {
     microsoft: setupWizardPersonalAuthorizationStatus(),
     triggerAvailable: trigger.available,
     triggerCount: trigger.count,
-    intervalMinutes: SYNC_TRIGGER_INTERVAL_MINUTES,
+    intervalMinutes: getSyncRuntimeConfig_().intervalMinutes,
+    runtimeBudget: syncRuntimeStatus_(),
     lastSuccessfulSyncAt,
     bootstrap,
     health: readLastWizardHealth_(),
     preferences: {
+      syncIntervalMinutes: getSyncRuntimeConfig_().intervalMinutes,
+      dailyRuntimeBudgetMinutes: getSyncRuntimeConfig_().budgetMinutes,
+      dailyRuntimeGuardEnabled: getSyncRuntimeConfig_().guardEnabled,
       calendarProjectionEnabled: scriptBooleanProperty_(
         properties,
         'SYNC_CALENDAR_PROJECTION',
@@ -696,13 +700,27 @@ function setupWizardSavePreferences(input) {
   const allowedKeys = [
     'calendarProjectionEnabled',
     'calendarReminderEnabled',
-    'alertEmail'
+    'alertEmail',
+    'syncIntervalMinutes',
+    'dailyRuntimeBudgetMinutes',
+    'dailyRuntimeGuardEnabled'
   ];
   Object.keys(input).forEach(function(key) {
     if (!allowedKeys.includes(key)) {
       throw new Error('Unsupported preference: ' + String(key).slice(0, 40));
     }
   });
+
+  const runtime = getSyncRuntimeConfig_();
+  const runtimeKeys = [
+    ['syncIntervalMinutes', 'intervalMinutes', 'SYNC_TRIGGER_INTERVAL_MINUTES'],
+    ['dailyRuntimeBudgetMinutes', 'budgetMinutes', 'SYNC_DAILY_RUNTIME_BUDGET_MINUTES'],
+    ['dailyRuntimeGuardEnabled', 'guardEnabled', 'SYNC_DAILY_RUNTIME_GUARD']
+  ];
+  runtimeKeys.forEach(function(entry) {
+    if (Object.prototype.hasOwnProperty.call(input, entry[0])) runtime[entry[1]] = input[entry[0]];
+  });
+  validateSyncRuntimeConfig_(runtime);
 
   if (Object.prototype.hasOwnProperty.call(input, 'calendarProjectionEnabled')) {
     if (typeof input.calendarProjectionEnabled !== 'boolean') {
@@ -731,6 +749,9 @@ function setupWizardSavePreferences(input) {
     }
   }
 
+  runtimeKeys.forEach(function(entry) {
+    if (Object.prototype.hasOwnProperty.call(input, entry[0])) properties.setProperty(entry[2], String(runtime[entry[1]]));
+  });
   return setupWizardOverview().preferences;
 }
 
@@ -979,7 +1000,7 @@ function checkpointTaskCreateBatch_(state) {
   return true;
 }
 
-function syncAll() {
+function syncAll(e) {
   const entryStartedAt = initializeExecutionBudget_();
   beginSyncObservability_(entryStartedAt);
   // arm an execution-local gate object for the whole round.  It
@@ -990,6 +1011,14 @@ function syncAll() {
   setCategoryImportanceRound_(ciRound);
   try {
   const round = withGlobalLock_(function() {
+    const scheduled = !!(e && e.triggerUid);
+    const reservation = scheduled ? reserveScheduledSyncRuntime_(entryStartedAt) : null;
+    if (reservation && !reservation.allowed) {
+      logSyncSummary_('daily_runtime_skip');
+      return { skipped: true, reason: reservation.reason,
+        message: 'Scheduled sync deferred by the daily runtime guard. No synchronization state or provider data was changed.' };
+    }
+    try {
     const startedAt = entryStartedAt;
     const roundId = deletionRoundId_(startedAt);
     let state;
@@ -1242,10 +1271,13 @@ function syncAll() {
       logSyncSummary_('failure');
       throw e;
     }
+    } finally {
+      finishScheduledSyncRuntime_(reservation);
+    }
   });
   if (round === null) {
     // withGlobalLock_ returns null only when tryLock timed out: another round
-    // (normally the 10-minute trigger) holds the script lock. Skipping is the
+    // (normally the scheduled trigger) holds the script lock. Skipping is the
     // correct, safe outcome -- but a bare null surfaced on the desktop as
     // `response: null` with no explanation and read as a failure (measured
     // 2026-10-07 13:43: a manual Sync All lost the lock to the 13:42 trigger
@@ -1253,7 +1285,7 @@ function syncAll() {
     return {
       skipped: true,
       reason: 'LOCK_HELD',
-      message: 'Another sync round is already running (usually the 10-minute trigger). This round was skipped; the running round\'s result applies.'
+      message: 'Another sync round is already running (usually the scheduled trigger). This round was skipped; the running round\'s result applies.'
     };
   }
   if (round === undefined) {
@@ -1677,11 +1709,14 @@ function createTrigger() {
   const safety = getSafetyConfig_();
   requireSyncAllowlist_(safety);
   requireConfiguredListPairsApplied_(loadStateForSync_(), safety);
+  const interval = getSyncRuntimeConfig_().intervalMinutes;
   ScriptApp.getProjectTriggers().forEach(function(trigger) {
     if (trigger.getHandlerFunction() === 'syncAll') ScriptApp.deleteTrigger(trigger);
   });
-  ScriptApp.newTrigger('syncAll').timeBased().everyMinutes(SYNC_TRIGGER_INTERVAL_MINUTES).create();
-  console.log('[Trigger] Created a sync every ' + SYNC_TRIGGER_INTERVAL_MINUTES +
+  const builder = ScriptApp.newTrigger('syncAll').timeBased();
+  if (interval === 30) builder.everyMinutes(interval).create();
+  else builder.everyHours(interval / 60).create();
+  console.log('[Trigger] Created a sync every ' + interval +
     ' minutes; each run has a 5.25-minute budget, and overlaps are safely skipped by the global lock.');
 }
 
@@ -2179,7 +2214,7 @@ function applyTaskMoveJournalOperation() {
 // round is normal (first builds are the documented worst case); three missed
 // windows means rounds are systematically over budget. */
 function syncStaleThresholdMinutes_() {
-  return 3 * SYNC_TRIGGER_INTERVAL_MINUTES;
+  return 3 * getSyncRuntimeConfig_().intervalMinutes;
 }
 
 function maybeSendSyncStaleAlert_(state) {
