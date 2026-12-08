@@ -493,9 +493,17 @@ function cancelPersonalMicrosoftAuthorization() {
 
 function forgetPersonalMicrosoftAuthorization() {
   initializeExecutionBudget_();
-  clearPersonalMicrosoftTokens_();
-  console.log('[Auth] Personal Microsoft authorization cleared; Advanced Entra properties were preserved.');
-  return { status: 'cleared' };
+  const lock = LockService.getUserLock();
+  lock.waitLock(5000);
+  try {
+    clearPersonalMicrosoftTokens_();
+    PropertiesService.getUserProperties().deleteProperty(MS_PERSONAL_DEVICE_SESSION_KEY_);
+    clearPersonalMicrosoftModeSwitchApproval_();
+  } finally {
+    lock.releaseLock();
+  }
+  console.log('[Auth] Personal Microsoft authorization cleared locally. Revoke the Microsoft app grant separately.');
+  return { status: 'cleared', messageCode: 'LOCAL_CLEAR_ONLY_REVOKE_PROVIDER_GRANT' };
 }
 
 function setupWizardBeginPersonalAuthorization() {
@@ -977,10 +985,16 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  // Cross-origin forms and no-CORS requests cannot set application/json.
+  const post = e && e.postData;
+  if (!post || !/^application\/json(?:\s*;|$)/i.test(String(post.type || '').trim())) {
+    return webAppJsonResponse_({ ok: false, error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Content-Type must be application/json.' } });
+  }
   let action = null;
   let params = {};
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (!body || Array.isArray(body) || typeof body !== 'object' || typeof body.action !== 'string') throw new Error('Invalid request');
     action = body.action;
     params = body.params;
     if (params === null || typeof params !== 'object') params = {};

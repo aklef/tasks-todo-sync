@@ -1,3 +1,19 @@
+// Optional owner-managed personal-account public client. A change in client
+// identity requires fresh device authorization; never send an old refresh
+// token to a different OAuth client registration.
+function personalMicrosoftClientId_() {
+  const configured = String(PropertiesService.getScriptProperties().getProperty('MS_PERSONAL_CLIENT_ID') || '').trim();
+  if (configured && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(configured)) {
+    throw new Error('MICROSOFT_PERSONAL_CLIENT_ID_INVALID');
+  }
+  return (configured || MS_PERSONAL_CLIENT_ID_).toLowerCase();
+}
+
+function personalMicrosoftScope_() {
+  return String(PropertiesService.getScriptProperties().getProperty('MS_INCLUDE_MAILBOX_SETTINGS') || '').toLowerCase() === 'true'
+    ? MS_PERSONAL_SCOPE_ : 'Tasks.ReadWrite offline_access';
+}
+
 function resolveMicrosoftAuthMode_() {
   const properties = PropertiesService.getScriptProperties();
   const explicitMode = String(properties.getProperty(MS_AUTH_MODE_PROPERTY_) || '').trim();
@@ -107,6 +123,8 @@ function verifyPersonalMicrosoftAccessToken_(accessToken) {
     response = UrlFetchApp.fetch(MS_TODO_BASE + '?$top=1&$select=id', {
       method: 'get',
       headers: { Authorization: 'Bearer ' + accessToken },
+      followRedirects: false,
+      validateHttpsCertificates: true,
       muteHttpExceptions: true
     });
   } catch (e) {
@@ -167,6 +185,9 @@ function formEncode_(fields) {
 }
 
 function microsoftOAuthPost_(url, fields) {
+  if (url !== MS_PERSONAL_AUTHORITY_ + '/devicecode' && url !== MS_PERSONAL_AUTHORITY_ + '/token') {
+    throw new Error('UNTRUSTED_MICROSOFT_OAUTH_URL');
+  }
   let response;
   try {
     recordUrlFetchCall_();
@@ -174,6 +195,8 @@ function microsoftOAuthPost_(url, fields) {
       method: 'post',
       contentType: 'application/x-www-form-urlencoded',
       payload: formEncode_(fields),
+      followRedirects: false,
+      validateHttpsCertificates: true,
       muteHttpExceptions: true
     });
   } catch (e) {
@@ -243,6 +266,7 @@ function parsePersonalDeviceSession_(raw) {
       return null;
     }
   }
+  if ((session.clientId || MS_PERSONAL_CLIENT_ID_) !== personalMicrosoftClientId_()) return null;
   return session;
 }
 
@@ -322,8 +346,8 @@ function beginPersonalMicrosoftAuth_() {
     }
     try {
       const result = microsoftOAuthPost_(MS_PERSONAL_AUTHORITY_ + '/devicecode', {
-        client_id: MS_PERSONAL_CLIENT_ID_,
-        scope: MS_PERSONAL_SCOPE_
+        client_id: personalMicrosoftClientId_(),
+        scope: personalMicrosoftScope_()
       });
       if (!result.ok) {
         throw new Error('MICROSOFT_DEVICE_CODE_REQUEST_FAILED:' +
@@ -342,6 +366,7 @@ function beginPersonalMicrosoftAuth_() {
       }
       const session = {
         schema: 1,
+        clientId: personalMicrosoftClientId_(),
         deviceCode: String(body.device_code),
         userCode: String(body.user_code),
         verificationUri: String(body.verification_uri),
@@ -381,6 +406,7 @@ function storePersonalMicrosoftTokens_(token, requireRefreshToken) {
   values[MS_PERSONAL_GRANTED_SCOPE_KEY_] = String(token.scope || '');
   if (requireRefreshToken) values[MS_PERSONAL_VERIFIED_KEY_] = 'false';
   if (refreshToken) values[MS_PERSONAL_REFRESH_TOKEN_KEY_] = refreshToken;
+  values.MS_PERSONAL_TOKEN_CLIENT_ID = personalMicrosoftClientId_();
   properties.setProperties(values, false);
 }
 
@@ -429,7 +455,7 @@ function pollPersonalMicrosoftAuth_() {
     properties.setProperty(MS_PERSONAL_DEVICE_SESSION_KEY_, JSON.stringify(session));
     const result = microsoftOAuthPost_(MS_PERSONAL_AUTHORITY_ + '/token', {
       grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-      client_id: MS_PERSONAL_CLIENT_ID_,
+      client_id: personalMicrosoftClientId_(),
       device_code: session.deviceCode
     });
   if (result.ok) {
@@ -526,7 +552,8 @@ function clearPersonalMicrosoftTokens_() {
     MS_PERSONAL_REFRESH_TOKEN_KEY_,
     MS_PERSONAL_ACCESS_EXPIRES_AT_KEY_,
     MS_PERSONAL_GRANTED_SCOPE_KEY_,
-    MS_PERSONAL_VERIFIED_KEY_
+    MS_PERSONAL_VERIFIED_KEY_,
+    'MS_PERSONAL_TOKEN_CLIENT_ID'
   ].forEach(function(key) {
     properties.deleteProperty(key);
   });
@@ -537,6 +564,9 @@ function refreshPersonalMicrosoftAccessToken_() {
   lock.waitLock(5000);
   try {
     const properties = PropertiesService.getUserProperties();
+    if ((properties.getProperty('MS_PERSONAL_TOKEN_CLIENT_ID') || MS_PERSONAL_CLIENT_ID_) !== personalMicrosoftClientId_()) {
+      throw new Error('MICROSOFT_PERSONAL_REAUTH_REQUIRED: client registration changed; disconnect and reconnect.');
+    }
     const oldRefreshToken = String(
       properties.getProperty(MS_PERSONAL_REFRESH_TOKEN_KEY_) || ''
     );
@@ -549,10 +579,10 @@ function refreshPersonalMicrosoftAccessToken_() {
       throw new Error('MICROSOFT_PERSONAL_REAUTH_REQUIRED');
     }
     const result = microsoftOAuthPost_(MS_PERSONAL_AUTHORITY_ + '/token', {
-      client_id: MS_PERSONAL_CLIENT_ID_,
+      client_id: personalMicrosoftClientId_(),
       grant_type: 'refresh_token',
       refresh_token: oldRefreshToken,
-      scope: MS_PERSONAL_SCOPE_
+      scope: personalMicrosoftScope_()
     });
     if (!result.ok) {
       const errorCode = safeMicrosoftOAuthErrorCode_(result.body);
@@ -571,6 +601,9 @@ function refreshPersonalMicrosoftAccessToken_() {
 
 function getPersonalMicrosoftAccessToken_() {
   const properties = PropertiesService.getUserProperties();
+  if ((properties.getProperty('MS_PERSONAL_TOKEN_CLIENT_ID') || MS_PERSONAL_CLIENT_ID_) !== personalMicrosoftClientId_()) {
+    throw new Error('MICROSOFT_PERSONAL_REAUTH_REQUIRED: client registration changed; disconnect and reconnect.');
+  }
   const accessToken = String(properties.getProperty(MS_PERSONAL_ACCESS_TOKEN_KEY_) || '');
   const expiresAt = Number(properties.getProperty(MS_PERSONAL_ACCESS_EXPIRES_AT_KEY_) || 0);
   const refreshToken = String(properties.getProperty(MS_PERSONAL_REFRESH_TOKEN_KEY_) || '');
@@ -640,6 +673,6 @@ function microsoftService_() {
     .setPropertyStore(PropertiesService.getUserProperties())
     .setCache(CacheService.getUserCache())
     .setLock(LockService.getUserLock())
-    .setScope(MS_PERSONAL_SCOPE_)
+    .setScope(personalMicrosoftScope_())
     .setParam('prompt', 'consent');
 }

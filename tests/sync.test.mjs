@@ -437,7 +437,7 @@ test('Personal Device Flow begins with bounded public output and reuses an unexp
   assert.equal(calls[0].url, 'https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode');
   const request = new URLSearchParams(calls[0].options.payload);
   assert.equal(request.get('client_id'), '1139ef4a-297c-4c4f-b414-6393aec2ee31');
-  assert.equal(request.get('scope'), 'Tasks.ReadWrite MailboxSettings.Read offline_access');
+  assert.equal(request.get('scope'), 'Tasks.ReadWrite offline_access');
   assert.equal(JSON.stringify(first).includes('private-device-code'), false);
   assert.equal(userStore.values.MS_PERSONAL_DEVICE_SESSION_V1.includes('private-device-code'), true);
 });
@@ -1039,14 +1039,17 @@ test('forgetting Personal authorization preserves Advanced credentials and never
     },
     userValues: {
       MS_PERSONAL_REFRESH_TOKEN: 'private-refresh', MS_PERSONAL_ACCESS_TOKEN: 'private-access',
-      MS_PERSONAL_ACCESS_EXPIRES_AT: '9999999999999', MS_PERSONAL_GRANTED_SCOPE: 'private-scope'
+      MS_PERSONAL_ACCESS_EXPIRES_AT: '9999999999999', MS_PERSONAL_GRANTED_SCOPE: 'private-scope',
+      MS_PERSONAL_DEVICE_SESSION_V1: 'pending-device-session', MS_PERSONAL_MODE_SWITCH_PENDING_V1: 'pending-approval'
     }
   });
   context.console = { log: () => {} };
   const result = context.forgetPersonalMicrosoftAuthorization();
-  assert.deepEqual(JSON.parse(JSON.stringify(result)), { status: 'cleared' });
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { status: 'cleared', messageCode: 'LOCAL_CLEAR_ONLY_REVOKE_PROVIDER_GRANT' });
   assert.equal(JSON.stringify(result).includes('private-'), false);
   assert.equal(userStore.values.MS_PERSONAL_REFRESH_TOKEN, undefined);
+  assert.equal(userStore.values.MS_PERSONAL_DEVICE_SESSION_V1, undefined);
+  assert.equal(userStore.values.MS_PERSONAL_MODE_SWITCH_PENDING_V1, undefined);
   assert.equal(scriptStore.values.MS_CLIENT_ID, 'advanced-client');
   assert.equal(scriptStore.values.MS_CLIENT_SECRET, 'advanced-secret');
   assert.equal(scriptStore.values.MS_TENANT_ID, 'advanced-tenant');
@@ -1266,7 +1269,8 @@ test('web app GET serves read-only actions only; side effects are POST-only', ()
       return { setMimeType() { return this; } };
     }
   };
-  context.syncAll = () => ({ completed: true });
+  let syncCalls = 0;
+  context.syncAll = () => { syncCalls += 1; return { completed: true }; };
   context.previewTaskCreateBatchRelease = () => ({ active: false });
   for (const action of ['syncAll', 'setupWizardSavePreferences', 'applyTaskCreateBatchRelease']) {
     context.doGet({ parameter: { action: action } });
@@ -1278,7 +1282,17 @@ test('web app GET serves read-only actions only; side effects are POST-only', ()
     assert.equal(envelopes.at(-1).ok, true, action + ' stays probeable over GET');
   }
   assert.equal(context.dispatchWebAppAction_('syncAll', [], 'POST').ok, true);
-  context.doPost({ postData: { contents: JSON.stringify({ action: 'syncAll', params: [] }) } });
+  for (const type of ['', 'text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data', 'application/jsonp']) {
+    context.doPost({ postData: { type, contents: JSON.stringify({ action: 'syncAll', params: [] }) } });
+    assert.equal(envelopes.at(-1).error.code, 'UNSUPPORTED_MEDIA_TYPE');
+  }
+  assert.equal(syncCalls, 1, 'invalid media never dispatches');
+  for (const contents of ['not-json', 'null', '[]', '{"action":42}']) {
+    context.doPost({ postData: { type: 'application/json', contents } });
+    assert.equal(envelopes.at(-1).error.code, 'BAD_REQUEST');
+  }
+  assert.equal(syncCalls, 1, 'invalid payload never dispatches');
+  context.doPost({ postData: { type: 'application/json; charset=UTF-8', contents: JSON.stringify({ action: 'syncAll', params: [] }) } });
   assert.equal(envelopes.at(-1).ok, true);
   assert.deepEqual(envelopes.at(-1).result, { completed: true });
 });

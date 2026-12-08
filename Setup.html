@@ -926,7 +926,7 @@
         else if (status === 'expired') setStatus('Code expired. Connect again.');
         else if (status === 'declined') setStatus('Microsoft sign-in was declined.');
         else if (status === 'cancelled') setStatus('Local sign-in cancelled.');
-        else if (status === 'cleared') setStatus('Personal credentials removed.');
+        else if (status === 'cleared') setStatus('Personal credentials removed locally. To revoke provider access, remove the app grant in Microsoft account settings.');
         else setStatus('Ready to connect.');
       }
 
@@ -935,7 +935,7 @@
       function poll() { pollTimer = null; google.script.run.withSuccessHandler(function(result) { render(result, true); }).withFailureHandler(showFailure).setupWizardPollPersonalAuthorization(); }
       function cancel() { clearTimers(); setBusy(true); google.script.run.withSuccessHandler(function(result) { render(result, false); }).withFailureHandler(showFailure).setupWizardCancelPersonalAuthorization(); }
       function verifyStored() { clearTimers(); setBusy(true); setStatus('Verifying Microsoft To Do access…'); google.script.run.withSuccessHandler(function(result) { render(result, false); }).withFailureHandler(showFailure).setupWizardVerifyPersonalAuthorization(); }
-      function disconnect() { if (!window.confirm('Delete locally stored Personal Microsoft tokens?')) return; clearTimers(); setBusy(true); msAuthorized = false; google.script.run.withSuccessHandler(function(result) { render(result, false); }).withFailureHandler(showFailure).setupWizardForgetPersonalAuthorization(); }
+      function disconnect() { if (!window.confirm('Delete locally stored Personal Microsoft tokens and pending sign-in sessions? This does not revoke Microsoft consent; remove the app grant separately.')) return; clearTimers(); setBusy(true); msAuthorized = false; google.script.run.withSuccessHandler(function(result) { render(result, false); }).withFailureHandler(showFailure).setupWizardForgetPersonalAuthorization(); }
 
       function copyCode() {
         const val = userCode.textContent;
