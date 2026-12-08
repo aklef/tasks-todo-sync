@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 const root = new URL('../', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('appsscript.json', root), 'utf8'));
@@ -31,5 +32,5 @@ function scan(dir, prefix = '') {
     }
   }
 }
-scan(root.pathname);
+scan(fileURLToPath(root));
 console.log('Security configuration and focused source credential checks passed.');
