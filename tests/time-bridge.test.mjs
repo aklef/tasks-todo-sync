@@ -71,6 +71,7 @@ function loadContext() {
       sleep() {}
     },
     Calendar: {
+      Calendars: { insert: () => { return { id: 'test-cal-id' }; } },
       Events: {
         get(calId, id) {
           if (calendarEvents[id]) return calendarEvents[id];
@@ -1066,6 +1067,7 @@ test('timeBridgeRunRenderersAfterMerge_ aggregates one de-identified quarantine 
   // The orchestrator reads the real clock, so the slow lane must be due against it.
   state.g2m['g-task'].td.retry = { cal: { fails: 9, lastFailAt: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(), quarantined: false } };
   c.Calendar = {
+    ...c.Calendar,
     Events: {
       get() { const e = new Error('HTTP 500: boom'); e.statusCode = 500; throw e; },
       insert() { throw new Error('unreachable'); },
@@ -1227,3 +1229,13 @@ test('the Microsoft renderer converges a provider that has not caught up to rec.
 });
 
 
+
+test('cached projection calendar does not require the creation API', () => {
+  const { c } = loadContext();
+  delete c.Calendar.Calendars;
+  const state = { calendarProjection: { calendarId: 'existing-app-calendar', v: 1 } };
+  assert.equal(c.timeBridgeGetOrCreateCalendar_(state, 'Asia/Taipei'), 'existing-app-calendar');
+  assert.equal(c.timeBridgeGetOrCreateCalendar_({}, 'Asia/Taipei'), null);
+  delete c.Calendar;
+  assert.equal(c.timeBridgeGetOrCreateCalendar_(state, 'Asia/Taipei'), null, 'no Calendar service means no Calendar access');
+});

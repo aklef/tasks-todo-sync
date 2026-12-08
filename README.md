@@ -151,6 +151,29 @@ Questions, ideas, or something not working? [Open an issue](https://github.com/s
 MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 
+### Calendar OAuth permissions
+
+The reviewed fork supports `--calendar-access none|restricted|full` on the local CLI's `init`, `install` and `update` commands. This is a **deployment-time manifest setting**, not a runtime Script Property.
+
+| Mode | Calendar scope | Behaviour |
+| --- | --- | --- |
+| `none` | None | Removes the Calendar advanced service and all Calendar scopes; task sync continues. |
+| `restricted` (new install default) | `calendar.app.created` | Creates and uses a dedicated app-created calendar. |
+| `full` | `calendar` | Legacy broad permission; allows a previously cached legacy calendar ID, but does not adopt unrelated calendars by display name. |
+
+From the checked-out fork (not the upstream npm package):
+
+```sh
+node bin/tasks-todo-sync.mjs init --calendar-access none
+node bin/tasks-todo-sync.mjs init --calendar-access restricted
+node bin/tasks-todo-sync.mjs update --json --target tasks-todo-sync-app --calendar-access full
+```
+
+Updates and existing-project adoption preserve the pulled project's existing recognized Calendar access profile unless explicitly overridden. If the manifest is missing or uses an unsupported scope combination, choose a profile explicitly. An ordinary update must not silently broaden a disabled or restricted deployment. For `none`, Calendar preferences are inert; optionally set both `SYNC_CALENDAR_PROJECTION=false` and `SYNC_CALENDAR_INTAKE=false` as well.
+
+Stop sync triggers before changing authorization profiles. Back up the project and private sync state; reauthorize the new manifest and revoke the old Google grant when reducing permissions. Existing legacy calendar IDs may not work under the restricted scope. Review the existing calendar and mappings manually before migration; do not erase the synchronization state. Do not delete old events merely to change permissions.
+
+
 ### Scheduled runtime controls
 
 These provider-independent Script Properties are optional (missing values use these defaults):
