@@ -101,10 +101,10 @@ const DEFAULT_SYNC_TIME_ZONE = 'Asia/Taipei';
 // four non-secret settings. Keep them separate from runtime fallbacks: a
 // missing or invalid setting must remain conservative until setup validates it.
 const PUBLIC_SETUP_DEFAULTS = {
-  SYNC_LIST_DISCOVERY_MODE: 'auto',
-  SYNC_ALLOW_DELETIONS: 'true',
-  SYNC_ALLOW_LIST_DELETIONS: 'true',
-  SYNC_ALLOW_TASK_MOVES: 'true'
+  SYNC_LIST_DISCOVERY_MODE: 'explicit',
+  SYNC_ALLOW_DELETIONS: 'false',
+  SYNC_ALLOW_LIST_DELETIONS: 'false',
+  SYNC_ALLOW_TASK_MOVES: 'false'
 };
 const MICROSOFT_WINDOWS_TIME_ZONES = {
   'utc': 'UTC',
