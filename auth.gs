@@ -107,6 +107,8 @@ function verifyPersonalMicrosoftAccessToken_(accessToken) {
     response = UrlFetchApp.fetch(MS_TODO_BASE + '?$top=1&$select=id', {
       method: 'get',
       headers: { Authorization: 'Bearer ' + accessToken },
+      followRedirects: false,
+      validateHttpsCertificates: true,
       muteHttpExceptions: true
     });
   } catch (e) {
@@ -167,6 +169,9 @@ function formEncode_(fields) {
 }
 
 function microsoftOAuthPost_(url, fields) {
+  if (url !== MS_PERSONAL_AUTHORITY_ + '/devicecode' && url !== MS_PERSONAL_AUTHORITY_ + '/token') {
+    throw new Error('UNTRUSTED_MICROSOFT_OAUTH_URL');
+  }
   let response;
   try {
     recordUrlFetchCall_();
@@ -174,6 +179,8 @@ function microsoftOAuthPost_(url, fields) {
       method: 'post',
       contentType: 'application/x-www-form-urlencoded',
       payload: formEncode_(fields),
+      followRedirects: false,
+      validateHttpsCertificates: true,
       muteHttpExceptions: true
     });
   } catch (e) {

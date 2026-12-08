@@ -14,13 +14,26 @@ function isUrlFetchTransientError_(err) {
     !msg.includes('invalid url');
 }
 
+// Validate the exact HTTPS origin before obtaining any credentials.
+function assertTrustedProviderUrl_(url, authKind) {
+  const prefix = authKind === 'ms' ? 'https://graph.microsoft.com/' :
+    authKind === 'google' ? 'https://tasks.googleapis.com/' : null;
+  if (!prefix || typeof url !== 'string' || url.indexOf(prefix) !== 0 ||
+      /[\u0000-\u0020\u007f\\]/.test(url)) {
+    throw new Error('UNTRUSTED_PROVIDER_URL');
+  }
+}
+
 function fetchJsonWithRetry_(url, options, authKind) {
+  assertTrustedProviderUrl_(url, authKind);
   let lastError = null;
   let msAuth = null;
   let refreshedMicrosoftToken = null;
   let forcedRefreshAttempted = false;
   for (let attempt = 0; attempt <= HTTP_MAX_RETRIES; attempt++) {
     const opts = Object.assign({ muteHttpExceptions: true }, options || {});
+    opts.followRedirects = false;
+    opts.validateHttpsCertificates = true;
     const noRetry = opts.__noRetry === true;
     delete opts.__noRetry;
     opts.headers = Object.assign({}, opts.headers || {});
