@@ -417,7 +417,7 @@ function startAuthorization() {
       return session;
     }
     console.log('[Auth] Open Microsoft\'s official sign-in page: ' + session.verificationUri);
-    console.log('[Auth] Enter this one-time code: ' + session.userCode);
+    console.log('[Auth] Retrieve the one-time code using the private setup wizard.');
     return session;
   }
   return startAdvancedAuthorization();
@@ -430,8 +430,8 @@ function startAdvancedAuthorization() {
     console.log('[Auth] Valid authorization already exists.');
     return { status: 'authorized', mode: MS_AUTH_MODE_ADVANCED_ };
   }
-  console.log('[Auth] Open: ' + service.getAuthorizationUrl());
-  return { status: 'pending', mode: MS_AUTH_MODE_ADVANCED_ };
+  // Return the URL to the authenticated caller rather than persisting OAuth state in logs.
+  return { status: 'pending', mode: MS_AUTH_MODE_ADVANCED_, authorizationUrl: service.getAuthorizationUrl() };
 }
 
 function authCallback(request) {
@@ -2339,7 +2339,8 @@ function exportSyncState() {
     console.log(JSON.stringify({ error: 'STATE_CORRUPT' }, null, 2));
     return;
   }
-  console.log(JSON.stringify(loaded.state, null, 2));
+  console.warn('[Export] Sensitive state returned to the authenticated caller, not logged.');
+  return loaded.state;
 }
 
 function exportRawSyncState() {
@@ -2363,7 +2364,6 @@ function exportRawSyncState() {
   // provider IDs, but no OAuth token or credential key is ever included.  The
   // warning says exactly that instead of over-claiming "OAuth state".
   console.warn('[Export] WARNING: raw state contains sync mappings, tombstones and journal evidence with provider IDs — handle as private data. It contains no OAuth tokens or credentials.');
-  console.log(JSON.stringify(bundle, null, 2));
   return bundle;
 }
 
