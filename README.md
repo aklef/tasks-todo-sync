@@ -100,12 +100,12 @@ The synchronization engine is covered by 733 automated tests, GitHub CI, CodeQL,
 Create and launch your private Google Apps Script project with one command:
 
 ```bash
-npx tasks-todo-sync init
+npx --ignore-scripts tasks-todo-sync@1.5.0 init
 ```
 
 | Step | What you do | What happens |
 |---|---|---|
-| **1 · Deploy** | Run `npx tasks-todo-sync init` | Creates your private Apps Script project, pushes the release, and opens the setup wizard |
+| **1 · Deploy** | Run `npx --ignore-scripts tasks-todo-sync@1.5.0 init` | Creates your private Apps Script project, pushes the release, and opens the setup wizard |
 | **2 · Google sign-in** | Click through the consent screen | Validates safe defaults and script timezone ("Unverified app" → Advanced → Allow) |
 | **3 · Microsoft sign-in** | Enter short code at `microsoft.com/link` | Connects personal Microsoft To Do via Device Code Flow — no Azure setup or secrets |
 | **4 · Finalize** | Click "Activate" in the wizard | Schedules the 10-minute trigger, runs a health check, and starts synchronization |
@@ -121,7 +121,7 @@ npx tasks-todo-sync init
 
 > **Alternative deployment and authorization options:**
 >
-> - **Standalone Windows runtime:** For environments without preconfigured Node.js, the [Windows installer (.exe)](https://github.com/simonchai-tw/tasks-todo-sync/releases/latest/download/Tasks-ToDo-Sync-Setup.exe) bundles its own runtime. On startup it only *checks* GitHub Releases for a newer stable version and asks before downloading anything — nothing installs on its own. Turn the startup check off under **Settings → "Check for app updates automatically when the app starts"**, or press **Check for updates now** whenever you like. The [macOS & Linux bootstrap script](https://raw.githubusercontent.com/simonchai-tw/tasks-todo-sync/main/bootstrap.sh) (`curl -fsSL https://raw.githubusercontent.com/simonchai-tw/tasks-todo-sync/main/bootstrap.sh | sh`) provisions Node.js on demand.
+> - **Standalone Windows runtime:** For environments without preconfigured Node.js, the [Windows installer (.exe)](https://github.com/simonchai-tw/tasks-todo-sync/releases/latest/download/Tasks-ToDo-Sync-Setup.exe) bundles its own runtime. On startup it only *checks* GitHub Releases for a newer stable version and asks before downloading anything — nothing installs on its own. Turn the startup check off under **Settings → "Check for app updates automatically when the app starts"**, or press **Check for updates now** whenever you like. On macOS and Linux, install Node.js from a trusted package manager, inspect a pinned checkout of `bootstrap.sh`, then run it locally. The npm package is upstream, not this fork; deploy reviewed fork source manually.
 > - **Verifying your download:** release notes list the installer's SHA-256 checksum so you can confirm the file matches what was published. The build is not code-signed, so Windows SmartScreen may show a warning on first run — expected for an unsigned open-source installer.
 > - **Self-managed Azure / Entra OAuth:** For environments requiring dedicated Azure tenant control (custom Client ID, Client Secret, and redirect URI) instead of Device Code Flow, manual `clasp` deployment remains fully supported. See the [deployment guide](docs/deployment.md).
 
