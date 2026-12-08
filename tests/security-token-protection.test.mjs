@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const src = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 function fixture(values) {
   const properties = {getProperty: key => values[key] ?? null, deleteProperty: key => {delete values[key];}};
-  const c = vm.createContext({PropertiesService:{getUserProperties: () => properties}, LockService:{getUserLock: () => ({waitLock(){},releaseLock(){}})}});
+  const c = vm.createContext({PropertiesService:{getUserProperties: () => properties, getScriptProperties: () => ({getProperty: () => null})}, LockService:{getUserLock: () => ({waitLock(){},releaseLock(){}})}});
   vm.runInContext(src('globals.gs'),c);
   vm.runInContext(src('auth.gs'),c);
   return c;
