@@ -689,9 +689,12 @@ function timeBridgeStopProjectionForCancelled_(rec) {
 }
 
 function timeBridgeGetOrCreateCalendar_(state, syncTimeZone) {
-  if (typeof Calendar === 'undefined' || !Calendar.Calendars || typeof Calendar.Calendars.insert !== 'function') return null;
+  if (typeof Calendar === 'undefined' || !Calendar || !Calendar.Events) return null;
   var cached = state && state.calendarProjection && state.calendarProjection.calendarId;
   if (cached) return cached;
+  // Calendar creation is needed only for a new projection calendar. Existing
+  // projections must still be processed when the event API is available.
+  if (!Calendar.Calendars || typeof Calendar.Calendars.insert !== 'function') return null;
   try {
     // Do not adopt an unrelated calendar just because its name matches.
     var created = Calendar.Calendars.insert({

@@ -974,16 +974,22 @@ test('init writes selected Calendar profile and resume preserves it', async () =
 test('update preserves remote disabled profile and only broadens access by explicit choice', async () => {
   const cwd = resolve('calendar-profile-update');
   const target = join(cwd,'app');
+  let deployed = false;
   const fake = createFakeRuntime({cwd,files:{[join(target,'.clasp.json')]:JSON.stringify({scriptId:'s',rootDir:'.'})},onClasp:async({args,options,fileMap,normal})=>{
     if(args[0]==='show-authorized-user')return {code:0,stdout:'{"loggedIn":true}'};
     if(args[0]==='pull'){fileMap.set(normal(join(options.cwd,'appsscript.json')),withCalendarAccess(PACKAGED_MANIFEST,'none'));return {code:0,stdout:'[]'};}
-    if(args[0]==='list-deployments')return {code:0,stdout:'[]'};
+    if(args[0]==='list-deployments')return {code:0,stdout:JSON.stringify(deployed ? [{deploymentId:'d',versionNumber:7,description:'Tasks-ToDo-Sync web app'}] : [])};
     if(args[0]==='create-version')return {code:0,stdout:'{"versionNumber":7}'};
-    if(args[0]==='create-deployment')return {code:0,stdout:'{"deploymentId":"d","versionNumber":7}'};
+    if(args[0]==='create-deployment'){
+      if (deployed) assert.equal(args[args.indexOf('--deploymentId')+1], 'd', 'update reuses existing deployment');
+      deployed = true;
+      return {code:0,stdout:'{"deploymentId":"d","versionNumber":7}'};
+    }
     return {code:0};
   }});
-  assert.equal(await main(['update','--json','--target','app'],fake.runtime),0);
+  assert.equal(await main(['update','--json','--target','app'],fake.runtime),0, fake.output.at(-1));
   assert.equal(calendarAccessFromManifest(fake.fileMap.get(join(target,'appsscript.json'))),'none');
-  assert.equal(await main(['update','--json','--target','app','--calendar-access','full'],fake.runtime),0);
+  fake.runtime.now = () => '2026-08-25T00:01:00.000Z';
+  assert.equal(await main(['update','--json','--target','app','--calendar-access','full'],fake.runtime),0, fake.output.at(-1));
   assert.equal(calendarAccessFromManifest(fake.fileMap.get(join(target,'appsscript.json'))),'full');
 });
