@@ -437,7 +437,7 @@ test('Personal Device Flow begins with bounded public output and reuses an unexp
   assert.equal(calls[0].url, 'https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode');
   const request = new URLSearchParams(calls[0].options.payload);
   assert.equal(request.get('client_id'), '1139ef4a-297c-4c4f-b414-6393aec2ee31');
-  assert.equal(request.get('scope'), 'Tasks.ReadWrite MailboxSettings.Read offline_access');
+  assert.equal(request.get('scope'), 'Tasks.ReadWrite offline_access');
   assert.equal(JSON.stringify(first).includes('private-device-code'), false);
   assert.equal(userStore.values.MS_PERSONAL_DEVICE_SESSION_V1.includes('private-device-code'), true);
 });
