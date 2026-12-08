@@ -8301,7 +8301,8 @@ test('createTrigger replaces sync triggers with the exact 30-minute cadence and 
   const logs = [];
   const deleted = [];
   const everyMinutesCalls = [];
-  const { context } = loadContext();
+  const everyHoursCalls = [];
+  const { context, scriptStore } = loadContext();
   context.getSafetyConfig_ = () => ({ listDiscoveryMode: 'auto', googleListIds: [] });
   context.requireSyncAllowlist_ = () => {};
   context.loadStateForSync_ = () => context.newState_();
@@ -8318,6 +8319,7 @@ test('createTrigger replaces sync triggers with the exact 30-minute cadence and 
       return {
         timeBased() { return this; },
         everyMinutes(value) { everyMinutesCalls.push(value); return this; },
+        everyHours(value) { everyHoursCalls.push(value); return this; },
         create() { return { created: true }; }
       };
     }
@@ -8331,6 +8333,15 @@ test('createTrigger replaces sync triggers with the exact 30-minute cadence and 
   assert.match(logs.join('\n'), /every 30 minutes/);
   assert.match(logs.join('\n'), /5\.25-minute budget/);
   assert.match(logs.join('\n'), /lock/);
+  for (const interval of [60, 120, 240]) {
+    scriptStore.values.SYNC_TRIGGER_INTERVAL_MINUTES = String(interval);
+    context.createTrigger();
+  }
+  assert.deepEqual(everyHoursCalls, [1, 2, 4]);
+  const before = deleted.length;
+  scriptStore.values.SYNC_TRIGGER_INTERVAL_MINUTES = '10';
+  assert.throws(() => context.createTrigger(), /SYNC_TRIGGER_INTERVAL_INVALID/);
+  assert.equal(deleted.length, before, 'invalid cadence cannot delete the existing trigger');
 });
 
 test('destructive task and list delete paths stop at the reserve with journals intact and no remote delete', () => {
@@ -9134,6 +9145,9 @@ test('scheduled runtime reservations survive an unfinished execution and settle 
   assert.equal(reserved.allowed, true);
   assert.equal(context.syncRuntimeStatus_().usedSeconds, 360);
   assert.equal(context.reserveScheduledSyncRuntime_(now).reason, 'DAILY_RUNTIME_BUDGET');
+  scriptStore.values.SYNC_DAILY_RUNTIME_GUARD = 'false';
+  assert.equal(context.syncRuntimeStatus_().canStart, true);
+  scriptStore.values.SYNC_DAILY_RUNTIME_GUARD = 'true';
   vm.runInContext('Date.now = () => ' + (now + 12001), context);
   context.finishScheduledSyncRuntime_(reserved);
   assert.equal(context.syncRuntimeStatus_().usedSeconds, 13);

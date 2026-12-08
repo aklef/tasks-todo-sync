@@ -663,7 +663,7 @@
             <label><input type="checkbox" id="prefRuntimeGuard" checked> Enable daily runtime guard</label>
             <div class="actions-bar" style="margin-top:10px;">
               <button class="btn btn-secondary" type="button" onclick="savePreferences()">Save preferences</button>
-              <button class="btn btn-secondary" type="button" onclick="applyRuntimeSchedule()">Apply saved schedule</button>
+              <button class="btn btn-secondary" id="applyRuntimeScheduleButton" type="button" onclick="applyRuntimeSchedule()" disabled>Apply saved schedule</button>
             </div>
             <span class="preference-detail" id="runtimeBudgetStatus"></span>
           </div>
@@ -1086,6 +1086,7 @@
           }
           renderOverviewHealth(data && data.health);
           renderBootstrapCard(data && data.bootstrap);
+          document.getElementById('applyRuntimeScheduleButton').disabled = !(data && data.triggerCount > 0);
           if (data && data.triggerCount > 0) {
             markRowSuccess('finalRowTrigger', 'finalIconBoxTrigger', 'finalDetailTrigger', data.triggerCount + ' active syncAll trigger(s) found; configured interval ' + data.intervalMinutes + ' mins (apply saved schedule to change existing trigger).');
             document.getElementById('btnActivate').hidden = true;
@@ -1152,6 +1153,7 @@
         google.script.run.withSuccessHandler(function(res) {
           activateSpinner.hidden = true;
           if (res && res.ok) {
+            document.getElementById('applyRuntimeScheduleButton').disabled = false;
             markRowSuccess('finalRowTrigger', 'finalIconBoxTrigger', 'finalDetailTrigger', 'Automatic background trigger active.');
             renderOverviewHealth({
               state: res.health && res.health.ok === true ? 'pass' : 'fail',
