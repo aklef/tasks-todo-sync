@@ -1272,7 +1272,11 @@ test('web app GET serves read-only actions only; side effects are POST-only', ()
     assert.equal(envelopes.at(-1).ok, true, action + ' stays probeable over GET');
   }
   assert.equal(context.dispatchWebAppAction_('syncAll', [], 'POST').ok, true);
-  context.doPost({ postData: { contents: JSON.stringify({ action: 'syncAll', params: [] }) } });
+  for (const type of ['', 'text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data', 'application/jsonp']) {
+    context.doPost({ postData: { type, contents: JSON.stringify({ action: 'syncAll', params: [] }) } });
+    assert.equal(envelopes.at(-1).error.code, 'UNSUPPORTED_MEDIA_TYPE');
+  }
+  context.doPost({ postData: { type: 'application/json; charset=UTF-8', contents: JSON.stringify({ action: 'syncAll', params: [] }) } });
   assert.equal(envelopes.at(-1).ok, true);
   assert.deepEqual(envelopes.at(-1).result, { completed: true });
 });
