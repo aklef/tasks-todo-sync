@@ -21,3 +21,8 @@ Include the affected release, observed behavior, expected behavior, and the smal
 ## Active synchronization incident
 
 If destructive synchronization may still be active, run `deleteSyncTriggers()` first to stop scheduled changes. Preserve the current state privately, and do not clear properties or repeatedly retry the operation until the behavior is understood.
+
+
+## Hardened fork deployment
+
+See [Secure deployment](docs/secure-deployment.md) for the threat model, reduced permissions, safe defaults, credential isolation, manual installation, and provider grant revocation. This guide describes the intended post-review configuration; do not deploy unmerged or untested changes to real accounts.
