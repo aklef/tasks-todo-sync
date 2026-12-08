@@ -123,7 +123,7 @@ function loadContext({ syncCalendarIntake = 'true' } = {}) {
       sleep() {},
       getUuid: () => '00000000-0000-4000-8000-000000000000'
     },
-    Calendar: { Events: cal.Events },
+    Calendar: { Events: cal.Events, Calendars: { insert: () => ({ id: 'test-cal-id' }) } },
     CalendarApp: {
       getCalendarsByName(name) {
         return [{ getId: () => 'test-cal-id', getName: () => name, isOwnedByMe: () => true }];

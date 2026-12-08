@@ -689,25 +689,19 @@ function timeBridgeStopProjectionForCancelled_(rec) {
 }
 
 function timeBridgeGetOrCreateCalendar_(state, syncTimeZone) {
-  if (typeof CalendarApp === 'undefined') return null;
+  if (typeof Calendar === 'undefined' || !Calendar || !Calendar.Events) return null;
   var cached = state && state.calendarProjection && state.calendarProjection.calendarId;
   if (cached) return cached;
+  // Calendar creation is needed only for a new projection calendar. Existing
+  // projections must still be processed when the event API is available.
+  if (!Calendar.Calendars || typeof Calendar.Calendars.insert !== 'function') return null;
   try {
-    var calendars = CalendarApp.getCalendarsByName(TIME_BRIDGE_CALENDAR_SUMMARY);
-    var owned = calendars.filter(function(cal) {
-      return typeof cal.isOwnedByMe === 'function' ? cal.isOwnedByMe() : true;
+    // Do not adopt an unrelated calendar just because its name matches.
+    var created = Calendar.Calendars.insert({
+      summary: TIME_BRIDGE_CALENDAR_SUMMARY,
+      timeZone: syncTimeZone
     });
-    var calendarId = null;
-    if (owned.length > 0) {
-      calendarId = owned[0].getId();
-    } else {
-      // Time zone and selection are a one-time property of the calendar, not a
-      // per-round side effect.
-      calendarId = CalendarApp.createCalendar(TIME_BRIDGE_CALENDAR_SUMMARY, {
-        timeZone: syncTimeZone,
-        selected: true
-      }).getId();
-    }
+    var calendarId = created && created.id;
     if (calendarId) {
       state.calendarProjection = { calendarId: calendarId, v: 1 };
       persistSyncState_(state);
