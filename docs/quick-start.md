@@ -6,13 +6,14 @@ Supported environment: initial installation and source updates require a Windows
 
 ## 1. Create the private Apps Script project
 
-Install Node.js 22 or later, open Terminal or PowerShell, and run:
+Install Node.js 22 or later. From the reviewed fork checkout, set `TASKSTODOSYNC_CLASP_CREDENTIALS` to a private dedicated credential file as described in the [deployment guide](deployment.md), then run:
 
 ```bash
-npx tasks-todo-sync init
+npm ci --ignore-scripts
+node bin/tasks-todo-sync.mjs init
 ```
 
-The CLI creates a private standalone Apps Script project, applies the computer's IANA time zone (or `--timezone <IANA>`), pushes the release sources, and prints the editor URL. Open that URL, select `initializeSafeDefaults` in the function list, and click **Run**. Approve the Google permission screen when prompted. The CLI does not receive Microsoft credentials or OAuth tokens. If `npx` cannot resolve the published package, use the [manual fallback](deployment.md#manual-apps-script-fallback).
+The CLI creates a private standalone Apps Script project, applies the computer's IANA time zone (or `--timezone <IANA>`), pushes the release sources, and prints the editor URL. Open that URL, select `initializeSafeDefaults` in the function list, and click **Run**. Approve the Google permission screen when prompted. The CLI does not receive Microsoft credentials or OAuth tokens. If local installation fails, use the [manual fallback](deployment.md#manual-apps-script-fallback).
 
 Existing single-file deployments must use the [safe upgrade path](deployment.md#upgrade-from-a-single-file-deployment); the CLI does not rewrite the old source directory in place.
 
@@ -27,7 +28,7 @@ SYNC_ALLOW_TASK_MOVES=false
 
 Existing explicit Script Properties are preserved. Run `listGoogleTaskLists()` in Apps Script, then set `SYNC_GOOGLE_LIST_IDS` to the intended IDs before activating the schedule. Subtask and checklist synchronization, Time Bridge due-time/reminder synchronization, recurrence advancement, and notes merge are core capabilities and are always on. Calendar-backed due intake is on by default (set `SYNC_CALENDAR_INTAKE=false` to keep projection one-way). The dedicated Google Calendar projection is on by default (set `SYNC_CALENDAR_PROJECTION=false` to disable it). See the [deployment guide](deployment.md#time-bridge-due-times-reminders-and-calendar-projection).
 
-Upgrading an existing installation? Complete one fresh Microsoft authorization after updating (the scope set gains `MailboxSettings.Read`); see [Reauthorize Personal mode](deployment.md#reauthorize-personal-mode).
+Upgrading an existing installation? Review the optional mailbox scope and revoke old grants if reducing permissions; see [Reauthorize Personal mode](deployment.md#reauthorize-personal-mode).
 
 ## 2. Open your private setup page
 

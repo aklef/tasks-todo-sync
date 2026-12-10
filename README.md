@@ -97,31 +97,32 @@ The synchronization engine is covered by 749 automated tests, GitHub CI, CodeQL,
   </a>
 </p>
 
-Create and launch your private Google Apps Script project with one command:
+From a reviewed checkout of this fork, install locked dependencies and launch your private Google Apps Script project. First set `TASKSTODOSYNC_CLASP_CREDENTIALS` to a dedicated credential file outside the repository (see the [deployment guide](docs/deployment.md)).
 
 ```bash
-npx tasks-todo-sync init
+npm ci --ignore-scripts
+node bin/tasks-todo-sync.mjs init
 ```
 
 | Step | What you do | What happens |
 |---|---|---|
-| **1 · Deploy** | Run `npx tasks-todo-sync init` | Creates your private Apps Script project, pushes the release, and opens the setup wizard |
+| **1 · Deploy** | Run `node bin/tasks-todo-sync.mjs init` | Creates your private Apps Script project, pushes the release, and opens the setup wizard |
 | **2 · Google sign-in** | Click through the consent screen | Validates safe defaults and script timezone ("Unverified app" → Advanced → Allow) |
 | **3 · Microsoft sign-in** | Enter short code at `microsoft.com/link` | Connects personal Microsoft To Do via Device Code Flow — no Azure setup or secrets |
-| **4 · Finalize** | Click "Activate" in the wizard | Schedules the 30-minute trigger, runs a health check, and starts synchronization |
+| **4 · Finalize** | Click "Activate" in the wizard | After explicit list selection and preview, schedules the 30-minute trigger and runs a health check |
 
 **Good to know before you connect:**
 
 - **Microsoft account types.** The guided flow uses Device Code Flow with a **personal** Microsoft account. Work or school (organizational) accounts are not supported by it — those deployments take the self-managed Azure/Entra route in the deployment guide, which is a longer setup than the five-minute personal path.
-- **What the engine touches.** Google: Tasks, a dedicated secondary calendar (`Tasks-ToDo-Sync`) that the engine creates itself, and email for alerts. Microsoft: To Do tasks, plus `MailboxSettings.Read` for the account's time zone. The full scope list with the purpose of each entry is in the [deployment guide](docs/deployment.md#oauth-scopes).
+- **What the engine touches.** Google: Tasks, a dedicated secondary calendar (`Tasks-ToDo-Sync`) that the engine creates itself, and email for alerts. Microsoft: To Do tasks, with `MailboxSettings.Read` opt-in for the account's time zone. The full scope list with the purpose of each entry is in the [deployment guide](docs/deployment.md#oauth-scopes).
 - **Operating envelope.** Around **300 synced task pairs** is the conservative recommendation; **600 pairs** is an observed stress boundary, not a support promise. Rounds run every 30 minutes by default and each must finish inside the Apps Script execution budget.
 - **Calendar projection is on by default.** Timed tasks appear as silent 30-minute events on the dedicated calendar; the popup reminder stays off unless you turn it on (`SYNC_CALENDAR_PROJECTION_REMINDER`).
-- **Desktop companion credentials.** The Windows companion reuses the OAuth credentials that `clasp login` already stores on your machine (`~/.clasprc.json`) to reach your private deployment — it never handles your Microsoft secrets, and deleting that file only costs you the transport until the next `clasp login`.
+- **Desktop companion credentials.** Set `TASKSTODOSYNC_CLASP_CREDENTIALS` to an explicit, dedicated Google OAuth credential file outside the repository. Both the CLI and companion use that file; neither silently reads `~/.clasprc.json`. Protect it with owner-only permissions.
 - **`detect` briefly reads your project list.** The CLI's `detect` command downloads every Apps Script project visible to your account into a temporary local folder to fingerprint them, then deletes the copies. Nothing leaves your machine, but unrelated private scripts are read in the process.
 
 > **Alternative deployment and authorization options:**
 >
-> - **Standalone Windows runtime:** For environments without preconfigured Node.js, the [Windows installer (.exe)](https://github.com/simonchai-tw/tasks-todo-sync/releases/latest/download/Tasks-ToDo-Sync-Setup.exe) bundles its own runtime. On startup it only *checks* GitHub Releases for a newer stable version and asks before downloading anything — nothing installs on its own. Turn the startup check off under **Settings → "Check for app updates automatically when the app starts"**, or press **Check for updates now** whenever you like. The [macOS & Linux bootstrap script](https://raw.githubusercontent.com/simonchai-tw/tasks-todo-sync/main/bootstrap.sh) (`curl -fsSL https://raw.githubusercontent.com/simonchai-tw/tasks-todo-sync/main/bootstrap.sh | sh`) provisions Node.js on demand.
+> - **Installer boundary:** Upstream Windows installers and npm packages do not contain fork-only hardening. Use a reviewed checkout on Windows, macOS or Linux. On macOS/Linux, `sh bootstrap.sh` uses the local checkout after dependencies are installed; explicit `TTS_VERSION` selects an upstream npm release. Never pipe downloaded shell scripts into a shell.
 > - **Verifying your download:** release notes list the installer's SHA-256 checksum so you can confirm the file matches what was published. The build is not code-signed, so Windows SmartScreen may show a warning on first run — expected for an unsigned open-source installer.
 > - **Self-managed Azure / Entra OAuth:** For environments requiring dedicated Azure tenant control (custom Client ID, Client Secret, and redirect URI) instead of Device Code Flow, manual `clasp` deployment remains fully supported. See the [deployment guide](docs/deployment.md).
 

@@ -10,11 +10,15 @@ Supported environment: initial installation and source updates require a Windows
 
 ## Productized `init` flow
 
-Use Node.js 22 or later:
+Use Node.js 22 or later and a reviewed, pinned fork checkout. From its root, install locked dependencies and select a dedicated credential file outside the repository (create its private parent directory first):
 
 ```bash
-npx tasks-todo-sync init
+npm ci --ignore-scripts
+export TASKSTODOSYNC_CLASP_CREDENTIALS="$HOME/.config/tasks-todo-sync/credentials.json"
+node bin/tasks-todo-sync.mjs init
 ```
+
+On PowerShell set `$env:TASKSTODOSYNC_CLASP_CREDENTIALS = "$HOME\tasks-todo-sync-private\credentials.json"` before invoking the CLI. The selected file is passed to clasp 3.4.0 via `--auth`, including initial login, and is used by the companion transport. Use a file path, not a directory. Restrict its permissions and do not reuse a general-purpose OAuth grant. No credential file is required for `init --dry-run`. Upstream published packages and installers do not include these changes.
 
 The CLI uses `clasp` to create a private standalone Apps Script project, apply the computer's IANA time zone (or `--timezone <IANA>`), push the exact release sources, and print the editor URL and remaining steps. Open the URL, select `initializeSafeDefaults`, and click **Run**. The CLI does not open the editor, execute Apps Script functions, write Script Properties, or accept, store, print, or transmit Microsoft credentials or OAuth tokens.
 
@@ -46,11 +50,11 @@ The shared Personal-mode client ID is a public application identifier, not a cre
 
 ## Personal Device Code authorization (recommended)
 
-Personal mode supports personal Microsoft accounts and requests delegated `Tasks.ReadWrite`, `MailboxSettings.Read` (mailbox time zone), and `offline_access`. The Microsoft password is entered only on Microsoft's official site; Tasks–To Do Sync and the Apps Script web app never request or receive it.
+Personal mode supports personal Microsoft accounts and requests delegated `Tasks.ReadWrite` and `offline_access`. Opt in to `MailboxSettings.Read` only when needed using `MS_INCLUDE_MAILBOX_SETTINGS=true`. Set `MS_PERSONAL_CLIENT_ID` to a dedicated owner-managed public client ID if desired; disconnect and reauthorize after changing client registrations. The Microsoft password is entered only on Microsoft's official site; Tasks–To Do Sync and the Apps Script web app never request or receive it.
 
 ### Deploy the private setup web app
 
-1. Open the Apps Script editor printed by `npx tasks-todo-sync init`.
+1. Open the Apps Script editor printed by `node bin/tasks-todo-sync.mjs init`.
 2. Click **Deploy → New deployment**.
 3. Beside **Select type**, click the gear, then select **Web app**.
 4. Enter a description such as `Private setup`.
@@ -71,7 +75,7 @@ Authorization is transactional: the active mode changes to `personal_device` onl
 
 Normal access-token renewal is automatic and does not require a secret rotation. If Microsoft consent is revoked, the refresh token becomes invalid, or `setupStatus()` reports `MICROSOFT_PERSONAL_AUTH_REQUIRED`, open the private web-app URL and connect again. The sync remains stopped until authorization succeeds. To abandon only an in-progress code, click **Cancel** or run `cancelPersonalMicrosoftAuthorization()`; this does not erase a working authorization. Click **Disconnect** or run `forgetPersonalMicrosoftAuthorization()` only when you intentionally want to remove the stored Personal-mode tokens. It does not delete Advanced Script Properties.
 
-After upgrading to v0.7.5 or later, complete one fresh Microsoft authorization: the requested scope set now includes `MailboxSettings.Read`, and a token from an older authorization does not carry it. The sync engine falls back safely either way — if the mailbox has never saved a time zone, or the scope is missing, the request keeps using the project time zone exactly like v0.7.4. To activate the cross-time-zone date fix, set a time zone once in Outlook on the web settings (a mailbox that never saved one reports none to Microsoft Graph).
+To enable mailbox time-zone discovery, set `MS_INCLUDE_MAILBOX_SETTINGS=true` and complete a fresh Microsoft authorization. To reduce existing permissions, revoke the old provider grant separately and reconnect. The sync engine falls back safely either way — if the mailbox has never saved a time zone, or the scope is missing, the request keeps using the project time zone exactly like v0.7.4. To activate the cross-time-zone date fix, set a time zone once in Outlook on the web settings (a mailbox that never saved one reports none to Microsoft Graph).
 
 After source updates that change the setup page, open **Deploy → Manage deployments**, edit the private web-app deployment to use the new version, and click **Deploy**. Preserve **Execute as: Me** and **Who has access: Only myself**.
 
@@ -112,7 +116,7 @@ Everything the engine asks for, why it asks, and whether you can live without it
 | Scope | Why it is needed | Can you decline it? |
 | --- | --- | --- |
 | `.../auth/tasks` | Read and write Google Tasks — the core sync surface | No |
-| `.../auth/calendar` | Create and update events on the dedicated secondary `Tasks-ToDo-Sync` calendar that the engine itself creates. Nothing is written to your primary calendar | Only by turning calendar projection off — but the scope is requested either way, because the manifest is static. Set `SYNC_CALENDAR_PROJECTION=false` after install if you do not want the events |
+| `.../auth/calendar.app.created` | Create and update events on calendars created by the app | New default; choose `--calendar-access none` for no Calendar access, or `full` only for an explicit legacy requirement. |
 | `.../auth/script.external_request` | Call the Microsoft Graph API from Apps Script | No |
 | `.../auth/script.send_mail` | Send alert emails to the deploying account | No (alerts degrade to execution-log lines) |
 | `.../auth/script.scriptapp` | Create and manage the 30-minute `syncAll` trigger | No |
@@ -123,7 +127,7 @@ Everything the engine asks for, why it asks, and whether you can live without it
 | Scope | Why it is needed | Can you decline it? |
 | --- | --- | --- |
 | `Tasks.ReadWrite` | Read and write Microsoft To Do tasks and checklists | No |
-| `MailboxSettings.Read` | Read the mailbox time zone so date-only due dates survive cross-time-zone setups | Only by declining it on the consent screen; date-only dues then assume the project time zone |
+| `MailboxSettings.Read` | Read the mailbox time zone so date-only due dates survive cross-time-zone setups | Optional; opt in using `MS_INCLUDE_MAILBOX_SETTINGS=true`. Without it, date-only dues use the project time zone. |
 | `offline_access` | Keep a refresh token so the 30-minute rounds run unattended | No |
 
 The web app itself is deployed with **access = MYSELF**: only the deploying Google account can reach it, and side-effecting actions accept POST requests only.
@@ -216,7 +220,7 @@ The CLI deliberately refuses to rewrite an existing directory that still contain
 
 1. Create a new empty local directory.
 2. Copy only `.clasp.json` from the old directory into the new directory. Verify its Script ID is the intended private project; never publish this file.
-3. Run `npx tasks-todo-sync init --target <new-directory>` from the parent directory.
+3. Run `node bin/tasks-todo-sync.mjs init --target <new-directory>` from the parent directory.
 4. Keep the old directory as a private backup until the multi-file source has been pushed and both `healthCheck()` and `dryRunReport()` have been reviewed.
 
 The copied Script ID points the new local directory at the same Apps Script project. Replacing project source does not erase Script Properties or User Properties, but always review the exact target and deployable file set before pushing.
@@ -242,7 +246,7 @@ Legacy URI-encoded state is read compatibly and migrates to gzip+Base64 with cod
 
 ## Release readiness checklist
 
-- [ ] The packed `npx tasks-todo-sync init` flow or the manual fallback was exercised in a disposable private project.
+- [ ] The packed `node bin/tasks-todo-sync.mjs init` flow or the manual fallback was exercised in a disposable private project.
 - [ ] The intended IANA time zone, editor URL, Microsoft authorization mode, and authorization were verified privately.
 - [ ] Personal mode, when used, has a private web app with **Execute as: Me** and **Who has access: Only myself**; Advanced mode, when used, has the intended private Script Properties and Entra redirect URI.
 - [ ] Two staging `syncAll()` runs and `dryRunReport()` were reviewed with no unexpected changes.

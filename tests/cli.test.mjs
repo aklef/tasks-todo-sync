@@ -999,3 +999,15 @@ test('update preserves remote disabled profile and only broadens access by expli
   assert.equal(await main(['update','--json','--target','app','--calendar-access','full'],fake.runtime),0, fake.output.at(-1));
   assert.equal(calendarAccessFromManifest(fake.fileMap.get(join(target,'appsscript.json'))),'full');
 });
+
+
+test('real clasp runtime refuses implicit global credentials before spawning a child process', () => {
+  const previous = process.env.TASKSTODOSYNC_CLASP_CREDENTIALS;
+  delete process.env.TASKSTODOSYNC_CLASP_CREDENTIALS;
+  try {
+    const runtime = createNodeRuntime();
+    assert.throws(() => runtime.runClasp(['show-authorized-user'], {cwd:runtime.cwd}), /TASKSTODOSYNC_CLASP_CREDENTIALS/);
+  } finally {
+    if (previous !== undefined) process.env.TASKSTODOSYNC_CLASP_CREDENTIALS = previous;
+  }
+});
