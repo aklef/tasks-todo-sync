@@ -21,7 +21,7 @@ This guide describes the intended configuration after the related security PRs h
 
 Review the manifest and the consent screen. Google Tasks read/write/delete and outbound requests are required for bidirectional synchronization. Triggers require script management. Calendar projection should use only `calendar.app.created` and the dedicated calendar. Legacy cached calendar IDs may require a controlled migration; verify that task state and existing events remain intact before migration. Never adopt a calendar by display name alone.
 
-For a task-only manual deployment, disable calendar projection and intake before running sync and remove Calendar scope and the Calendar advanced service from the deployment copy of the manifest. Disable email functionality before removing `script.send_mail` and `userinfo.email`; the full-feature manifest and validators retain these optional capabilities. These custom minimal deployments need end-to-end testing and are not currently supported by the standard installer. Revoking old Google authorization and reauthorizing the reduced manifest is necessary to remove old grants.
+For task-only deployments, select `--calendar-access none` on the fork CLI to remove Calendar scopes and service, or make the equivalent change manually. Disable calendar projection and intake before running sync. Disable email functionality before removing `script.send_mail` and `userinfo.email`; the full-feature manifest and validators retain these optional capabilities. Removing email scopes still requires manual customization and end-to-end testing; the CLI supports the Calendar access profiles. Revoking old Google authorization and reauthorizing the reduced manifest is necessary to remove old grants.
 
 ## Initial synchronization
 
@@ -41,11 +41,11 @@ Run `dryRunReport()` and review the pairing and creation plan using disposable l
 
 ## Desktop companion
 
-Avoid the optional companion if you do not need it. If using it, supply an explicit dedicated credential path using `TASKSTODOSYNC_CLASP_CREDENTIALS`. Store credentials outside the project in a directory accessible only to your OS account; on Windows review ACLs, on Unix use owner-only permissions. Do not copy your general-purpose developer refresh token into a new file as a substitute for a separately authorized grant. Revoke deployment-only authorization once it is no longer necessary.
+Avoid the optional companion if you do not need it. If using it, supply an explicit dedicated credential path using `TASKSTODOSYNC_CLASP_CREDENTIALS`. The CLI passes that same file to clasp via `--auth`, including login; the web client also reads only the selected file. Store credentials outside the project in a directory accessible only to your OS account; on Windows review ACLs, on Unix use owner-only permissions. Do not copy your general-purpose developer refresh token into a new file as a substitute for a separately authorized grant. Revoke deployment-only authorization once it is no longer necessary.
 
 ## Disconnect and incident response
 
-1. Stop scheduled sync with `deleteSyncTriggers()`. Preserve state and private recovery artifacts if needed, without publishing them.
+1. Stop scheduled sync with `deleteSyncTriggers()`. Preserve state and private recovery artifacts using the private setup page's maintenance download if needed, without publishing them.
 2. Clear local Microsoft authorization and any pending device session with the private wizard; for Advanced mode, reset the active OAuth service separately. Local deletion is not server-side revocation.
 3. Remove the corresponding Microsoft application consent in the Microsoft account application permissions page (personal accounts: https://account.live.com/consent/Manage; work/school: https://myapps.microsoft.com/ or your administrator). Review active sessions and contact your administrator if needed.
 4. Remove Google project and installer OAuth grants as applicable via https://myaccount.google.com/connections. Delete local credential copies you no longer need. Inspect deployed versions and triggers for unauthorized modifications.
