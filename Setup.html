@@ -523,7 +523,7 @@
             </div>
             <div class="check-body">
               <div class="check-label">Safety Defaults &amp; Discovery Mode</div>
-              <div class="check-detail" id="gDetailDefaults">Automatic list mapping, safe deletion guards, and move recovery</div>
+              <div class="check-detail" id="gDetailDefaults">Explicit list selection and guarded destructive operations</div>
             </div>
           </div>
           <div class="check-row" id="gRowTimezone">
@@ -721,6 +721,14 @@
         </div>
       </section>
 
+      <details class="panel-card">
+        <summary>Private maintenance and recovery</summary>
+        <p>Stop sync triggers before taking a recovery backup. Keep the file private; it contains task mapping IDs and journal evidence.</p>
+        <button type="button" class="btn" id="privateBackupButton" onclick="downloadPrivateState()">Download raw sync state</button>
+        <button type="button" class="btn" id="advancedAuthButton" onclick="beginAdvancedAuth()">Advanced Entra sign-in</button>
+        <a id="advancedAuthLink" target="_blank" rel="noopener noreferrer" hidden>Open Microsoft authorization</a>
+        <p id="privateMaintenanceStatus" role="status"></p>
+      </details>
       <footer>
         <p>Tasks–To Do Sync · Open Source &amp; Self-Hosted · <a href="https://github.com/simonchai-tw/tasks-todo-sync" target="_blank" rel="noopener noreferrer">GitHub Repository</a></p>
       </footer>
@@ -977,7 +985,7 @@
         google.script.run.withSuccessHandler(function(res) {
           if (res && res.safetyValid) {
             markRowSuccess('gRowScope', 'gIconBoxScope', 'gDetailScope', 'Personal Google Apps Script project authorized.');
-            markRowSuccess('gRowDefaults', 'gIconBoxDefaults', 'gDetailDefaults', 'Automatic list discovery, safe deletions, and move journals configured.');
+            markRowSuccess('gRowDefaults', 'gIconBoxDefaults', 'gDetailDefaults', res.requiresListSelection ? 'Select lists before activation: run listGoogleTaskLists() in Apps Script and set SYNC_GOOGLE_LIST_IDS in Script Properties. Deletion and moves default off.' : 'List discovery and guarded-operation settings validated.');
             markRowSuccess('gRowTimezone', 'gIconBoxTimezone', 'gDetailTimezone', 'Project timezone: ' + (res.projectTimeZone || 'Default'));
             document.getElementById('stepBadge1').textContent = '✓';
             document.getElementById('stepIndicator1').classList.add('done');
@@ -1205,6 +1213,40 @@
           syncText.textContent = 'Run Initial Sync Now';
           alert('Sync execution error: ' + (err && err.message || err));
         }).setupWizardRunFirstSync();
+      }
+
+      function downloadPrivateState() {
+        if (!window.confirm('Download sensitive sync state to this device? Keep it private.')) return;
+        const status = document.getElementById('privateMaintenanceStatus');
+        const button = document.getElementById('privateBackupButton');
+        button.disabled = true;
+        status.textContent = 'Preparing private backup…';
+        google.script.run.withSuccessHandler(function(bundle) {
+          button.disabled = false;
+          if (!bundle || !bundle.properties) { status.textContent = 'Backup unavailable.'; return; }
+          const url = URL.createObjectURL(new Blob([JSON.stringify(bundle, null, 2)], {type:'application/json'}));
+          const link = document.createElement('a');
+          link.href = url; link.download = 'tasks-todo-sync-private-state.json';
+          document.body.appendChild(link); link.click(); link.remove();
+          setTimeout(function() { URL.revokeObjectURL(url); }, 30000);
+          status.textContent = 'Backup prepared. Confirm the file was saved before continuing.';
+        }).withFailureHandler(function() { button.disabled = false; status.textContent = 'Backup failed. Do not discard existing state.'; }).exportRawSyncState();
+      }
+      function beginAdvancedAuth() {
+        const status = document.getElementById('privateMaintenanceStatus');
+        const button = document.getElementById('advancedAuthButton');
+        const link = document.getElementById('advancedAuthLink');
+        link.hidden = true; link.removeAttribute('href'); button.disabled = true;
+        status.textContent = 'Requesting authorization…';
+        google.script.run.withSuccessHandler(function(result) {
+          button.disabled = false;
+          if (result && result.status === 'authorized') { status.textContent = 'Advanced authorization already exists.'; return; }
+          try {
+            const url = new URL(result.authorizationUrl);
+            if (url.origin !== 'https://login.microsoftonline.com' || !url.pathname.endsWith('/oauth2/v2.0/authorize')) throw new Error('Unexpected authorization URL');
+            link.href = url.href; link.hidden = false; status.textContent = 'Open the Microsoft authorization link.';
+          } catch (_) { status.textContent = 'Authorization URL unavailable or invalid.'; }
+        }).withFailureHandler(function() { button.disabled = false; status.textContent = 'Advanced authorization could not be started. Review the Entra configuration.'; }).startAdvancedAuthorization();
       }
 
       // Initial kickoff

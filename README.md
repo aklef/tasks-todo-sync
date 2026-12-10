@@ -151,6 +151,11 @@ Questions, ideas, or something not working? [Open an issue](https://github.com/s
 MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 
+### Hardened fork: first synchronization
+
+New installations default to explicit Google list IDs, with task deletion, list deletion and cross-list moves disabled. In Apps Script Project Settings set `SYNC_GOOGLE_LIST_IDS` to only the intended lists and run `dryRunReport()` before enabling a trigger. Existing settings are preserved; review them manually when upgrading. The wizard is not a list allowlist editor.
+
+
 ### Calendar OAuth permissions
 
 The reviewed fork supports `--calendar-access none|restricted|full` on the local CLI's `init`, `install` and `update` commands. This is a **deployment-time manifest setting**, not a runtime Script Property.

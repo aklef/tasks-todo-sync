@@ -19,13 +19,13 @@ Existing single-file deployments must use the [safe upgrade path](deployment.md#
 Fresh projects receive:
 
 ```properties
-SYNC_LIST_DISCOVERY_MODE=auto
-SYNC_ALLOW_DELETIONS=true
-SYNC_ALLOW_LIST_DELETIONS=true
-SYNC_ALLOW_TASK_MOVES=true
+SYNC_LIST_DISCOVERY_MODE=explicit
+SYNC_ALLOW_DELETIONS=false
+SYNC_ALLOW_LIST_DELETIONS=false
+SYNC_ALLOW_TASK_MOVES=false
 ```
 
-Existing explicit Script Properties are preserved. Subtask and checklist synchronization, Time Bridge due-time/reminder synchronization, recurrence advancement, and notes merge are core capabilities and are always on. Calendar-backed due intake is on by default (set `SYNC_CALENDAR_INTAKE=false` to keep projection one-way). The dedicated Google Calendar projection is on by default (set `SYNC_CALENDAR_PROJECTION=false` to disable it). See the [deployment guide](deployment.md#time-bridge-due-times-reminders-and-calendar-projection).
+Existing explicit Script Properties are preserved. Run `listGoogleTaskLists()` in Apps Script, then set `SYNC_GOOGLE_LIST_IDS` to the intended IDs before activating the schedule. Subtask and checklist synchronization, Time Bridge due-time/reminder synchronization, recurrence advancement, and notes merge are core capabilities and are always on. Calendar-backed due intake is on by default (set `SYNC_CALENDAR_INTAKE=false` to keep projection one-way). The dedicated Google Calendar projection is on by default (set `SYNC_CALENDAR_PROJECTION=false` to disable it). See the [deployment guide](deployment.md#time-bridge-due-times-reminders-and-calendar-projection).
 
 Upgrading an existing installation? Complete one fresh Microsoft authorization after updating (the scope set gains `MailboxSettings.Read`); see [Reauthorize Personal mode](deployment.md#reauthorize-personal-mode).
 

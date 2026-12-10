@@ -173,10 +173,10 @@ for (const [name, expected] of [
 const publicSetupDefaultsMatch = code.match(/const\s+PUBLIC_SETUP_DEFAULTS\s*=\s*\{[\s\S]*?\n\};/);
 assert(publicSetupDefaultsMatch, 'PUBLIC_SETUP_DEFAULTS must remain defined in globals.gs');
 for (const [name, expected] of [
-  ['SYNC_LIST_DISCOVERY_MODE', "'auto'"],
-  ['SYNC_ALLOW_DELETIONS', "'true'"],
-  ['SYNC_ALLOW_LIST_DELETIONS', "'true'"],
-  ['SYNC_ALLOW_TASK_MOVES', "'true'"]
+  ['SYNC_LIST_DISCOVERY_MODE', "'explicit'"],
+  ['SYNC_ALLOW_DELETIONS', "'false'"],
+  ['SYNC_ALLOW_LIST_DELETIONS', "'false'"],
+  ['SYNC_ALLOW_TASK_MOVES', "'false'"]
 ]) {
   assert(new RegExp(`${name}\\s*:\\s*${expected}(?:,\\s*)?$`, 'm').test(publicSetupDefaultsMatch[0]),
     `PUBLIC_SETUP_DEFAULTS.${name} must remain ${expected}`);

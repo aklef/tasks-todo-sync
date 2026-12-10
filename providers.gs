@@ -72,14 +72,14 @@ function fetchJsonWithRetry_(url, options, authKind) {
       if (isUrlFetchTransientError_(fetchErr)) {
         lastError = fetchErr;
         if (attempt === HTTP_MAX_RETRIES || noRetry) {
-          throw new Error('TIME_BUDGET_HTTP: UrlFetch transient error (' + (fetchErr.message || fetchErr) + ')');
+          throw new Error('TIME_BUDGET_HTTP: UrlFetch transient network failure');
         }
         const exponential = Math.min(30000, 1000 * Math.pow(2, attempt));
         const delay = exponential + Math.floor(Math.random() * 750);
         if (RUN_STARTED_AT && Date.now() + delay > RUN_STARTED_AT + RUN_LIMIT_MS) {
           throw new Error('TIME_BUDGET_HTTP: Too close to timeout to retry UrlFetch transient error; the next round will rerun the full inventory, with no persisted page cursor.');
         }
-        console.warn('[UrlFetch] Transient error: ' + (fetchErr.message || fetchErr) + '; retrying in ' + delay + ' ms.');
+        console.warn('[UrlFetch] Transient network failure; retrying in ' + delay + ' ms.');
         Utilities.sleep(delay);
         continue;
       }

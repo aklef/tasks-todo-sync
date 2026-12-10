@@ -2,7 +2,7 @@
 
 ## Scope and release boundary
 
-This guide is the operational source of truth for the personal Google Apps Script synchronizer. A private Apps Script trigger runs every 30 minutes by default; GitHub hosts the source and release history. Fresh projects enable automatic list discovery, task deletion, list deletion, and cross-list task moves. Existing explicit Script Properties are preserved. See the [changelog](../CHANGELOG.md) for history and the [engineering audit](audit.md) for evidence and limits.
+This guide is the operational source of truth for the personal Google Apps Script synchronizer. A private Apps Script trigger runs every 30 minutes by default; GitHub hosts the source and release history. Fresh projects use explicit list selection and disable task deletion, list deletion, and cross-list task moves. Existing explicit Script Properties are preserved. See the [changelog](../CHANGELOG.md) for history and the [engineering audit](audit.md) for evidence and limits.
 
 Google and Microsoft authorization are separate sign-ins. The CLI deploys source only; Google consent, private web-app deployment, Microsoft authorization, and validation remain manual and private.
 
@@ -22,14 +22,14 @@ Fresh-project values are:
 
 | Key | Value |
 | --- | --- |
-| `SYNC_LIST_DISCOVERY_MODE` | `auto` |
-| `SYNC_ALLOW_DELETIONS` | `true` |
-| `SYNC_ALLOW_LIST_DELETIONS` | `true` |
-| `SYNC_ALLOW_TASK_MOVES` | `true` |
+| `SYNC_LIST_DISCOVERY_MODE` | `explicit` |
+| `SYNC_ALLOW_DELETIONS` | `false` |
+| `SYNC_ALLOW_LIST_DELETIONS` | `false` |
+| `SYNC_ALLOW_TASK_MOVES` | `false` |
 
 Subtask and checklist synchronization is a core engine capability; it cannot be disabled. The former `SYNC_ENABLE_SUBTASKS` property is ignored if it remains from an older installation.
 
-`initializeSafeDefaults()` fills missing values and preserves explicit existing values. If the published package cannot be resolved, use the [manual Apps Script fallback](#manual-apps-script-fallback).
+`initializeSafeDefaults()` fills missing values and preserves explicit existing values. Run `listGoogleTaskLists()` and set `SYNC_GOOGLE_LIST_IDS` to the intended list IDs before activation. Review explicit pair configuration and the read-only preview before scheduling. If the published package cannot be resolved, use the [manual Apps Script fallback](#manual-apps-script-fallback).
 
 ## Choose a Microsoft authorization mode
 
@@ -63,7 +63,7 @@ On the setup page, click **Connect**. The page displays a short `user_code`, Mic
 
 From v0.7.5 the consent screen lists a second permission line, **Mail box settings** (`MailboxSettings.Read`), next to the existing **To-Do tasks** line. Microsoft's consent page may render only the first item with a visible checkmark; this is Microsoft's rendering, and accepting the consent grants the listed permissions (verified on a live test account: the granted scope record included `MailboxSettings.Read` after accepting this screen).
 
-If you prefer the Apps Script editor instead of the web page, run `startAuthorization()` to begin or resume the same Personal flow, then follow the bounded address and one-time code in the execution log. Do not copy property values or provider responses into bug reports.
+Use the private setup page for the Personal sign-in code. `startAuthorization()` no longer logs the one-time code. Do not copy property values or provider responses into bug reports.
 
 Authorization is transactional: the active mode changes to `personal_device` only after a complete token response, including a refresh token, has been stored. A cancelled, declined, expired, or failed attempt leaves an existing Advanced installation active.
 
@@ -86,7 +86,7 @@ Create the app registration in a Microsoft Entra tenant you can administer. The 
 3. Create a client secret and copy its **Value**, not its ID. Keep it private.
 4. In Apps Script **Project Settings → Script Properties**, add `MS_AUTH_MODE=advanced_entra`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, and optionally `MS_TENANT_ID` and `ALERT_EMAIL`.
 5. Run `showRedirectUri()`. Add the displayed address in Entra **Authentication → Web → Redirect URI**.
-6. Run `startAdvancedAuthorization()`, open its URL, and sign in to Microsoft. `startAuthorization()` is also mode-aware and follows the active configuration.
+6. Open the private setup page, expand **Private maintenance and recovery**, click **Advanced Entra sign-in**, then follow the Microsoft authorization link. Authorization URLs are returned to the private caller rather than logged.
 
 Google Tasks natively stores date-only due dates. With Time Bridge enabled (default), task due times and Microsoft To Do reminders synchronize bidirectionally.
 
@@ -97,7 +97,7 @@ If the tenant UI or policy permits it, create secrets with a 24-month expiry and
 1. Before expiry, create a second secret in Entra. Copy its **Value**, not its Secret ID, and keep the old secret active.
 2. Replace only `MS_CLIENT_SECRET` in Apps Script **Project Settings → Script Properties**.
 3. Wait for any running sync to finish; optionally run `deleteSyncTriggers()` while rotating.
-4. Run `resetMicrosoftAuthorization()`, then `startAuthorization()`. Open the URL and complete Microsoft sign-in and consent.
+4. Run `resetMicrosoftAuthorization()`, then use **Advanced Entra sign-in** on the private setup page to complete sign-in and consent.
 5. Run `setupStatus()` and a small manual `syncAll()` to verify the new authorization.
 6. If the trigger was removed, run `createTrigger()` again. After successful verification, delete the old Entra secret.
 
@@ -259,3 +259,8 @@ The Time Bridge reads a single marker on the first line of a Google Task's notes
 | `[TTS-TIME:NONE]` | **Clear-time intent.** Keeps the existing date on Microsoft To Do unchanged and clears the recorded time locally only. No Microsoft PATCH is issued and no epoch (1970) date is ever written. The marker is spliced out of the notes after processing. |
 
 Full-width brackets (`［`, `］`) and full-width colon (`：`) are accepted. The marker must appear on line 1; a marker on any subsequent line is rejected fail-closed.
+
+
+### Private recovery export
+
+Stop triggers, wait for any running synchronization to finish, and open the private setup web app. Under **Private maintenance and recovery**, select **Download raw sync state** and verify the JSON file is saved to protected storage. `exportRawSyncState()` and `exportSyncState()` return values to an authenticated caller; they no longer write the raw payload to execution logs. Do not expose the web app or the backup publicly. Keep an existing verified backup until the new download has been checked.

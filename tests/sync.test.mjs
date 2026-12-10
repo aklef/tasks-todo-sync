@@ -1095,7 +1095,9 @@ test('setupWizardPrepareGoogle initializes safe defaults and reports non-blockin
   assert.equal(typeof res.projectTimeZone, 'string');
   assert.equal(Array.isArray(res.appliedDefaults), true);
   assert.equal(res.blockingSteps.length, 0);
-  assert.equal(scriptStore.values.SYNC_LIST_DISCOVERY_MODE, 'auto');
+  assert.equal(res.requiresListSelection, true);
+  assert.equal(scriptStore.values.SYNC_LIST_DISCOVERY_MODE, 'explicit');
+  for (const key of ['SYNC_ALLOW_DELETIONS', 'SYNC_ALLOW_LIST_DELETIONS', 'SYNC_ALLOW_TASK_MOVES']) assert.equal(scriptStore.values[key], 'false');
 });
 
 test('setupWizardOverview returns bounded status snapshot', () => {
@@ -1156,6 +1158,7 @@ test('setupWizardFinalize and setupWizardRunFirstSync fail closed when Microsoft
 
 test('setupWizardFinalize runs full setup pipeline when Microsoft is authorized', () => {
   const { context } = loadContext({
+    scriptValues: { SYNC_GOOGLE_LIST_IDS: 'g-list-1' },
     userValues: {
       MS_PERSONAL_REFRESH_TOKEN: 'refresh-token',
       MS_PERSONAL_ACCESS_TOKEN: 'access-token',
@@ -1197,6 +1200,7 @@ test('setupWizardFinalize runs full setup pipeline when Microsoft is authorized'
 
 test('setupWizardFinalize creates no schedule when the read-only preview fails', () => {
   const { context } = loadContext({
+    scriptValues: { SYNC_GOOGLE_LIST_IDS: 'g-list-1' },
     userValues: {
       MS_PERSONAL_REFRESH_TOKEN: 'refresh-token',
       MS_PERSONAL_ACCESS_TOKEN: 'access-token',
@@ -1362,8 +1366,10 @@ test('fatal alerts are bounded and raw state export explicitly warns about sensi
   assert.match(redacted, /HTTP code: 500/);
   assert.match(redacted, /Correlation code: req-123456/);
   const warnings = [];
-  context.console = { log: () => {}, warn: (value) => warnings.push(String(value)), error: () => {} };
+  const exportLogs = [];
+  context.console = { log: (value) => exportLogs.push(String(value)), warn: (value) => warnings.push(String(value)), error: () => {} };
   const bundle = context.exportRawSyncState();
+  assert.equal(exportLogs.join('\n').includes('raw-state-sentinel'), false);
   assert.match(bundle.warning, /SENSITIVE_STATE_EXPORT/);
   assert.equal(bundle.properties.sync_state_main_manifest, 'raw-state-sentinel');
   assert.equal(bundle.properties.sync_state_main_successful_round_manifest, 'successful-round-sentinel');
@@ -1967,10 +1973,10 @@ test('initializeSafeDefaults installs missing public defaults and preserves unre
   const second = context.initializeSafeDefaults();
 
   assert.deepEqual(JSON.parse(JSON.stringify(first.updatedProperties)), {
-    SYNC_LIST_DISCOVERY_MODE: 'auto',
-    SYNC_ALLOW_DELETIONS: 'true',
-    SYNC_ALLOW_LIST_DELETIONS: 'true',
-    SYNC_ALLOW_TASK_MOVES: 'true'
+    SYNC_LIST_DISCOVERY_MODE: 'explicit',
+    SYNC_ALLOW_DELETIONS: 'false',
+    SYNC_ALLOW_LIST_DELETIONS: 'false',
+    SYNC_ALLOW_TASK_MOVES: 'false'
   });
   assert.deepEqual(JSON.parse(JSON.stringify(second.updatedProperties)), {});
   assert.deepEqual(
@@ -2035,10 +2041,10 @@ test('setupStatus returns bounded public-default status without exposing credent
   const { context, scriptStore, userStore } = loadContext({
     scriptTimeZone: 'America/Los_Angeles',
     scriptValues: {
-      SYNC_LIST_DISCOVERY_MODE: 'auto',
-      SYNC_ALLOW_DELETIONS: 'true',
-      SYNC_ALLOW_LIST_DELETIONS: 'true',
-      SYNC_ALLOW_TASK_MOVES: 'true',
+      SYNC_LIST_DISCOVERY_MODE: 'explicit',
+      SYNC_ALLOW_DELETIONS: 'false',
+      SYNC_ALLOW_LIST_DELETIONS: 'false',
+      SYNC_ALLOW_TASK_MOVES: 'false',
       MS_CLIENT_ID: 'client-id-sentinel',
       MS_CLIENT_SECRET: 'secret-sentinel',
       MS_TENANT_ID: 'tenant-id-sentinel',
@@ -2094,10 +2100,10 @@ test('setupStatus returns bounded public-default status without exposing credent
 test('setupStatus accepts deliberate valid overrides while showing public-default mismatches', () => {
   const { context } = loadContext({
     scriptValues: {
-      SYNC_LIST_DISCOVERY_MODE: 'explicit',
-      SYNC_ALLOW_DELETIONS: 'false',
-      SYNC_ALLOW_LIST_DELETIONS: 'false',
-      SYNC_ALLOW_TASK_MOVES: 'false'
+      SYNC_LIST_DISCOVERY_MODE: 'auto',
+      SYNC_ALLOW_DELETIONS: 'true',
+      SYNC_ALLOW_LIST_DELETIONS: 'true',
+      SYNC_ALLOW_TASK_MOVES: 'true'
     },
     scriptApp: { getProjectTriggers: () => [] }
   });
@@ -2747,7 +2753,7 @@ test('UrlFetchApp transient error (e.g. Bandwidth quota exceeded) retries and th
 
   assert.throws(() => {
     context.graphFetch_('https://graph.microsoft.com/v1.0/me/todo/lists', { method: 'get' });
-  }, /TIME_BUDGET_HTTP: UrlFetch transient error \(Exception: Bandwidth quota exceeded/);
+  }, /TIME_BUDGET_HTTP: UrlFetch transient network failure/);
   assert.equal(fetches, maxRetries + 1);
   assert.equal(sleeps.length, maxRetries);
   assert.equal(sleeps.every(Number.isFinite), true);
@@ -8958,7 +8964,7 @@ test('v0.8.4: localized connection-layer failures (zh-TW 無法開啟網址, en 
 
     assert.throws(() => {
       context.graphFetch_('https://graph.microsoft.com/v1.0/me/todo/lists', { method: 'get' });
-    }, /TIME_BUDGET_HTTP: UrlFetch transient error/);
+    }, /TIME_BUDGET_HTTP: UrlFetch transient network failure/);
     assert.equal(fetches, maxRetries + 1, message);
     assert.equal(sleeps.length, maxRetries, message);
   }
@@ -9190,4 +9196,17 @@ test('runtime guard skips scheduled work before loading state and fails closed o
   assert.equal(loads, 0);
   assert.throws(() => context.syncAll(), /state access sentinel/);
   assert.equal(loads, 1, 'manual invocation is not charged to the trigger budget');
+});
+
+
+test('fresh explicit setup cannot schedule without selecting a Google list', () => {
+  const { context } = loadContext();
+  context.setupWizardPersonalAuthorizationStatus = () => ({status:'authorized',verified:true});
+  context.dryRunReport = () => { throw new Error('preview should not start'); };
+  let created = 0;
+  context.createTrigger = () => { created++; };
+  const result = context.setupWizardFinalize();
+  assert.equal(result.ok,false);
+  assert.equal(created,0);
+  assert.match(result.checks.find(x=>x.key==='dryRun').detail,/SYNC_ALLOWLIST_REQUIRED/);
 });
