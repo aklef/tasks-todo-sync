@@ -44,8 +44,10 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --ignore-scripts
+      - name: Reconcile all locked packages with the public npm registry
+        run: node scripts/verify-lockfile-registry.mjs
+      - run: npm ci --ignore-scripts --prefer-online --registry=https://registry.npmjs.org
       - name: Audit production dependency vulnerabilities
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org
       - name: Verify registry signatures and attestations
-        run: npm audit signatures
+        run: npm audit signatures --prefer-online --registry=https://registry.npmjs.org

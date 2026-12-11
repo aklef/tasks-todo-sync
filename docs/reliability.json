@@ -1,8 +1,8 @@
 {
   "version": "1.5.0",
-  "tests": 749,
-  "pass": 749,
+  "tests": 751,
+  "pass": 751,
   "fail": 0,
   "runner": "node --test --test-reporter=tap",
-  "generatedAt": "2026-12-10T15:28:00.082Z"
+  "generatedAt": "2026-12-10T15:32:23.298Z"
 }
